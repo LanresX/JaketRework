@@ -11,8 +11,9 @@
     <!-- either choose an option above or find the path yourself -->
     <!-- put it inside the GamePath similar to how it's done in the ManagedPath -->
 
-    <GamePath></GamePath>
+    <GamePath>C:/Program Files (x86)/Steam/steamapps/common/ULTRAKILL</GamePath>
     <ManagedPath>$(GamePath)/ULTRAKILL_Data/Managed</ManagedPath>
+    <BepInExCorePath>$(GamePath)/BepInEx/core</BepInExCorePath>
 
   </PropertyGroup>
 

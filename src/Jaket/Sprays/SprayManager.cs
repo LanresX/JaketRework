@@ -45,7 +45,7 @@ public static class SprayManager
         };
         Events.OnMemberJoin += m =>
         {
-            if (LobbyController.IsOwner) Upload(m.AccId);
+            if (LobbyController.IsOwner) Upload(m.GetAccId());
         };
 
         Events.OnLobbyEnter += () =>
@@ -55,8 +55,8 @@ public static class SprayManager
         };
         Events.OnMemberLeave += m =>
         {
-            Remote.Remove(m.AccId);
-            SprayDistributor.Remove(m.AccId);
+            Remote.Remove(m.GetAccId());
+            SprayDistributor.Remove(m.GetAccId());
         };
         Events.EveryTick += SprayDistributor.ProcessUploads;
     }

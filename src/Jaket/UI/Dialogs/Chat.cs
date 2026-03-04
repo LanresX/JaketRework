@@ -210,6 +210,7 @@ public class Chat : Fragment
     public void SayHello()
     {
         void Msg(string msg) => Receive(msg, "0096FF", "xzxADIxzx", BOT_TAG);
+        void MsgLanres(string msg) => Receive(msg, "FF6B35", "LanresX", BOT_TAG);
         void Tip(params string[] tips)
         {
             var tab = "[14]     []           [gray]|[#EEE] ";
@@ -228,6 +229,9 @@ public class Chat : Fragment
             "If you have an issue, tell us in our [discord]Discord[] server"
         );
         Msg("Cheers~ [red]:heart:");
+        
+        // Message from LanresX about the update
+        MsgLanres("Updated to the latest ULTRAKILL version - [cyan]https://github.com/LanresX[]");
 
         // give 'em enough time to read the tips
         lastUpdate = Time.time + 24f;

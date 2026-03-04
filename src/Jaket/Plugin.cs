@@ -14,10 +14,10 @@ using Jaket.UI.Lib;
 using Jaket.World;
 
 /// <summary> Bootloader class needed to avoid destroying the mod by the game. </summary>
-[BepInPlugin("xzxADIxzx.Jaket", "Jaket", Version.CURRENT)]
+[BepInPlugin("xzxADIxzx.JaketRework", "JaketRework", Version.CURRENT)]
 public class PluginLoader : BaseUnityPlugin
 {
-    private void Awake() => Events.InternalSceneLoaded = () => (Plugin.Instance ?? Create<Plugin>("Jaket")).Location = Info.Location;
+    private void Awake() => Events.InternalSceneLoaded = () => (Plugin.Instance ?? Create<Plugin>("JaketRework")).Location = Info.Location;
 }
 
 /// <summary> Plugin main class. Essentially only initializes all other components. </summary>
@@ -35,7 +35,7 @@ public class Plugin : MonoBehaviour
     private void Start()
     {
         Log.Load();
-        Log.Info("[INIT] Jaket bootloader has been created");
+        Log.Info("[INIT] JaketRework bootloader has been created");
 
         Events.Load();
         Events.OnMainMenuLoad += Init;
@@ -92,6 +92,6 @@ public class Plugin : MonoBehaviour
         Patches.Load();
         Patches.LoadStatic();
 
-        Log.Info("[INIT] Jaket has been initialized");
+        Log.Info("[INIT] JaketRework has been initialized");
     }
 }

@@ -8,6 +8,7 @@ using Jaket.Content;
 using Jaket.Input;
 using Jaket.IO;
 using Jaket.Net;
+using Jaket.UI.Dialogs;
 
 /// <summary> Class responsible for managing world objects and actions. </summary>
 public class World
@@ -50,6 +51,15 @@ public class World
         }
         Events.OnLoad += Restore;
         Events.OnLobbyEnter += Restore;
+
+        // Show welcome message when entering a level (not main menu)
+        Events.OnLoad += () =>
+        {
+            if (Scene != "Main Menu" && !Settings.SkipWelcomeMessage)
+            {
+                Assets.Bundle.Hud2NS("welcome.developer");
+            }
+        };
     }
 
     /// <summary> Resets performed actions and their positions. </summary>

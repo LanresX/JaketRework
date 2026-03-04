@@ -41,11 +41,11 @@ public static class Administration
         };
         Events.OnMemberJoin += m =>
         {
-            for (int i = 0; i < subjects.Length; i++) if (subjects[i] == null) { subjects[i] = new(m.AccId); return; }
+            for (int i = 0; i < subjects.Length; i++) if (subjects[i] == null) { subjects[i] = new(m.GetAccId()); return; }
         };
         Events.OnMemberLeave += m =>
         {
-            for (int i = 0; i < subjects.Length; i++) if (subjects[i]?.Id == m.AccId) subjects[i] = null;
+            for (int i = 0; i < subjects.Length; i++) if (subjects[i]?.Id == m.GetAccId()) subjects[i] = null;
         };
     }
 

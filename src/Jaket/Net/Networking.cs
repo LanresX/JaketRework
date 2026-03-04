@@ -108,26 +108,26 @@ public static class Networking
 
         Events.OnMemberJoin += member =>
         {
-            if (!Administration.Banned.Contains(member.AccId)) Bundle.Msg("player.joined", member.Name);
+            if (!Administration.Banned.Contains(member.GetAccId())) Bundle.Msg("player.joined", member.Name);
         };
 
         Events.OnMemberLeave += member =>
         {
-            if (!Administration.Banned.Contains(member.AccId)) Bundle.Msg("player.left", member.Name);
+            if (!Administration.Banned.Contains(member.GetAccId())) Bundle.Msg("player.left", member.Name);
         };
 
         Events.OnMemberLeave += member =>
         {
             if (LobbyController.IsOwner)
             {
-                Connections.Each(c => c.UserData == member.AccId, c => c.Close());
-                Entities.Alive<OwnableEntity>(e => e.Owner == member.AccId, e => e.TakeOwnage());
+                Connections.Each(c => c.UserData == member.GetAccId(), c => c.Close());
+                Entities.Alive<OwnableEntity>(e => e.Owner == member.GetAccId(), e => e.TakeOwnage());
             }
         };
 
         SteamMatchmaking.OnChatMessage += (lobby, member, msg) =>
         {
-            if (Administration.Banned.Contains(member.AccId)) return;
+            if (Administration.Banned.Contains(member.GetAccId())) return;
             if (msg.Length > Chat.MAX_LENGTH + 4) msg = msg[..Chat.MAX_LENGTH];
 
             string name = member.Name.Replace("[", "\\[");
@@ -160,7 +160,7 @@ public static class Networking
                 if (member.IsMe)
                     SamAPI.TryPlay(msg = msg[3..], LocalPlayer.Voice);
 
-                else if (Entities.TryGetValue(member.AccId, out var e) && e is RemotePlayer p)
+                else if (Entities.TryGetValue(member.GetAccId(), out var e) && e is RemotePlayer p)
                     SamAPI.TryPlay(msg = msg[3..], p.Voice);
 
                 UI.Chat.Receive(msg, GetColor(member), name, Chat.TTS_TAG);
@@ -230,7 +230,7 @@ public static class Networking
     /// <summary> Returns the team of the given member. </summary>
     public static Team GetTeam(Friend member) => member.IsMe
         ? LocalPlayer.Team
-        : Entities.TryGetValue(member.AccId, out var entity) && entity != null && entity is RemotePlayer player ? player.Team : Team.Yellow;
+        : Entities.TryGetValue(member.GetAccId(), out var entity) && entity != null && entity is RemotePlayer player ? player.Team : Team.Yellow;
 
     /// <summary> Returns the color of the given member's team. </summary>
     public static string GetColor(Friend member) => ColorUtility.ToHtmlStringRGBA(GetTeam(member).Color());

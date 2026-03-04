@@ -148,7 +148,7 @@ public class Gameflow
             if (member.IsMe)
                 health[(byte)(Networking.LocalPlayer.Team)]--;
             else
-                health[(byte)(Networking.Entities[member.AccId] as RemotePlayer).Team]--;
+                health[(byte)(Networking.Entities[member.GetAccId()] as RemotePlayer).Team]--;
         }
         if (Mode.HealOnKill())
         {

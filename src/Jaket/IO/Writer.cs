@@ -90,7 +90,13 @@ public unsafe struct Writer
         Float(value.z);
     }
 
-    public void Color(Color32 value) => Int(value.rgba);
+    public void Color(Color32 value)
+    {
+        Byte(value.r);
+        Byte(value.g);
+        Byte(value.b);
+        Byte(value.a);
+    }
 
     public void Player(Team team, byte weapon, byte emote, byte rps, bool typing)
     {

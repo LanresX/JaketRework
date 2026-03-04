@@ -88,7 +88,9 @@ public class Plushie : Item
             }
 
             clip.SetData(data, 0);
-            AudioSource.PlayOneShotHelper(agent.GetOrAddComponent<AudioSource>(), clip, lower ? Random.Range(1.4f, 1.8f) : Random.Range(1.8f, 2.2f));
+            var audioSource = agent.GetOrAddComponent<AudioSource>();
+            audioSource.pitch = lower ? Random.Range(1.4f, 1.8f) : Random.Range(1.8f, 2.2f);
+            audioSource.PlayOneShot(clip);
 
             #endregion
             #region break

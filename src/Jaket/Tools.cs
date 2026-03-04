@@ -28,11 +28,8 @@ public static class Tools
     /// <summary> Returns the name of the member with the given identifier. </summary>
     public static string Name(uint id) => new Friend(id | 76561197960265728u).Name;
 
-    extension(Friend member)
-    {
-        /// <summary> Account id of the member. </summary>
-        public uint AccId => member.Id.AccountId;
-    }
+    /// <summary> Account id of the member. </summary>
+    public static uint GetAccId(this Friend member) => member.Id.AccountId;
 
     #endregion
     #region scene

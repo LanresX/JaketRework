@@ -47,19 +47,19 @@ public class Privileges : Fragment
         {
             var upper = level == this.upper;
 
-            if (LobbyController.Lobby?.Members.All(m => LobbyConfig.Privileged.Any(p => p == m.AccId.ToString()) != upper) ?? true) continue;
+            if (LobbyController.Lobby?.Members.All(m => LobbyConfig.Privileged.Any(p => p == m.GetAccId().ToString()) != upper) ?? true) continue;
 
             var color = upper ? green : red;
 
             level.Text(upper ? "#privileges.upper" : "#privileges.lower", 24f, 24, color, TextAnchor.MiddleLeft);
 
-            LobbyController.Lobby?.Members.Each(m => LobbyConfig.Privileged.Any(p => p == m.AccId.ToString()) == upper, m => level.TextButton(m.Name, color, () =>
+            LobbyController.Lobby?.Members.Each(m => LobbyConfig.Privileged.Any(p => p == m.GetAccId().ToString()) == upper, m => level.TextButton(m.Name, color, () =>
             {
                 if (!LobbyController.IsOwner) return;
                 if (upper)
-                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged").Replace(m.AccId.ToString(), string.Empty).Replace("  ", string.Empty).Trim());
+                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged").Replace(m.GetAccId().ToString(), string.Empty).Replace("  ", string.Empty).Trim());
                 else
-                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged") + $" {m.AccId}");
+                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged") + $" {m.GetAccId()}");
             }));
         }
     }

@@ -46,6 +46,12 @@ public class Settings : Fragment
         get => pm.GetBool("jaket.skip-hello-message", false);
         set => pm.SetBool("jaket.skip-hello-message", value);
     }
+    /// <summary> Whether the welcome message from developer is disabled. </summary>
+    public static bool SkipWelcomeMessage
+    {
+        get => pm.GetBool("jaket.skip-welcome-message", false);
+        set => pm.SetBool("jaket.skip-welcome-message", value);
+    }
     /// <summary> Percentage volume of the Sam's voice. </summary>
     public static int Volume
     {
