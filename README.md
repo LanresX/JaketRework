@@ -96,7 +96,7 @@ JaketRework is available in 9 languages:
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| **JaketRework** | 2.1.0 | Current release |
+| **JaketRework** | 2.1.1 | Current release |
 | **ULTRAKILL** | Latest | Unity 2022.3.29f1 |
 | **BepInEx** | 5.4.21+ | Tested with 5.4.23.4 |
 | **Unity** | 2022.3.29 | Game engine version |
