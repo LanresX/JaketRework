@@ -63,16 +63,9 @@ Portuguese, English, Filipino, French, German, Italian, Polish, Russian, Spanish
 2. Extract to your ULTRAKILL folder
 3. Run the game once to initialize BepInEx
 
-### Option 1: Mod Manager (Recommended)
+### Manual Installation
 
-Use [R2modman](https://github.com/ebkr/r2modmanPlus):
-1. Search for "JaketRework"
-2. Click "Install"
-3. Launch through mod manager
-
-### Option 2: Manual Installation
-
-1. Download JaketRework from Thunderstore or [GitHub Releases](https://github.com/LanresX/JaketRework/releases)
+1. Download JaketRework from [GitHub Releases](https://github.com/LanresX/JaketRework/releases)
 2. Extract the `JaketRework` folder
 3. Copy to: `ULTRAKILL\BepInEx\plugins\JaketRework\`
 4. Launch the game
@@ -113,6 +106,14 @@ ULTRAKILL\BepInEx\plugins\JaketRework\
 **Game crashes**
 - Remove old "Jaket" folder if it exists
 - Try with only JaketRework installed
+
+---
+
+## 💖 Support
+
+**Support JaketRework development:**
+- **LanresX (Maintainer):** [boosty.to/lanres](https://boosty.to/lanres)
+- **Original Jaket:** [buymeacoffee.com/adithedev](https://buymeacoffee.com/adithedev)
 
 ---
 

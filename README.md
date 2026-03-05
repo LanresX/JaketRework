@@ -106,7 +106,7 @@ This version is actively maintained and updated for the latest ULTRAKILL release
 
 ## 📥 Installation
 
-### Option 1: Download from GitHub (Recommended)
+### Download from GitHub
 
 1. **Download the latest release**
    - Go to [Releases](https://github.com/LanresX/JaketRework/releases)
@@ -123,19 +123,6 @@ This version is actively maintained and updated for the latest ULTRAKILL release
 4. **Launch the game**
    - Press **F1** in main menu to open lobby tab
    - You're ready to play!
-
-### Option 2: Mod Manager
-
-Use [R2modman](https://github.com/ebkr/r2modmanPlus) or your preferred mod manager:
-1. Search for "JaketRework" in the mod list
-2. Click "Install"
-3. Launch the game through the mod manager
-
-### Option 3: Thunderstore
-
-1. Download from [Thunderstore](https://thunderstore.io/c/ultrakill/p/xzxADIxzx/Jaket/)
-2. Extract to `ULTRAKILL/BepInEx/plugins/JaketRework/`
-3. Launch the game
 
 ### Prerequisites
 
@@ -333,12 +320,21 @@ For full changelog history, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
+## 💖 Sponsor this Project
+
+Support the development of JaketRework:
+
+- **☕ Buy me a coffee:** [buymeacoffee.com/adithedev](https://buymeacoffee.com/adithedev) (Original Jaket)
+- **💰 Support LanresX:** [boosty.to/lanres](https://boosty.to/lanres) (JaketRework maintainer)
+- **💵 PayPal:** [paypal.com/donate](https://www.paypal.com/donate/?hosted_button_id=7CW4FQWVBHQVS) (Original Jaket)
+
+---
+
 ## 🔗 Links
 
 - **GitHub Repository:** https://github.com/LanresX/JaketRework
 - **Discord Server:** https://discord.gg/USpt3hCBgn
 - **Original Jaket:** https://github.com/xzxADIxzx/Join-and-kill-em-together
-- **Thunderstore:** https://thunderstore.io/c/ultrakill/p/xzxADIxzx/Jaket/
 
 ---
 
