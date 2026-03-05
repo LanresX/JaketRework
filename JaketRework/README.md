@@ -1,14 +1,25 @@
+<div align="center">
+  
 # JaketRework - Multiplayer Mod for ULTRAKILL
 
 **Version:** 2.1.0  
-**Updated by:** LanresX  
-**Original Author:** xzxADIxzx
+**Updated by:** [LanresX](https://github.com/LanresX)  
+**Original Author:** [xzxADIxzx](https://github.com/xzxADIxzx)
+
+[![GitHub](https://img.shields.io/badge/GitHub-LanresX%2FJaketRework-blue?style=flat-square&logo=github)](https://github.com/LanresX/JaketRework)
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord)](https://discord.gg/USpt3hCBgn)
+
+</div>
+
+---
 
 ## 🎮 Quick Installation
 
 1. **Copy this entire folder** (`JaketRework`)
 2. **Paste into:** `ULTRAKILL\BepInEx\plugins\`
 3. **Launch ULTRAKILL** and enjoy multiplayer!
+
+**Download latest version:** [GitHub Releases](https://github.com/LanresX/JaketRework/releases)
 
 ## 📋 Requirements
 
@@ -99,14 +110,20 @@ After launching the game:
 ## 🔗 Links
 
 - **GitHub:** https://github.com/LanresX/JaketRework
+- **Releases:** https://github.com/LanresX/JaketRework/releases
 - **Discord:** https://discord.gg/USpt3hCBgn
 - **Original Jaket:** https://github.com/xzxADIxzx/Join-and-kill-em-together
 
 ## 👥 Credits
 
+### JaketRework
+- **Maintainer:** LanresX
+
+### Original Jaket
 - **Original Author:** xzxADIxzx
-- **Updated for latest ULTRAKILL:** LanresX
 - **Contributors:** Sowler, Fumboy, Rey Hunter, Ardub, Kekson1a, Atlas
+
+### Translations
 - **Translators:** Poyozito, Fraku, Theoyeah, Doomguy, Fenicemaster, sSAR, Becon, NotPhobos, Repenkos, Sowler
 
 ## 📝 Changelog
