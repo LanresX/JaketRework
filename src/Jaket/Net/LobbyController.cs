@@ -41,14 +41,15 @@ public static class LobbyController
                 Log.Info("[LOBY] Left the lobby as you are banned there");
             }
 
-            if (Online && !IsOwner && Version.HasIncompatibility && !LobbyConfig.ModsAllowed)
-            {
-                // notify the player to avoid confusion
-                Bundle.Hud2NS("lobby.modded");
-
-                LeaveLobby();
-                Log.Info("[LOBY] Left the lobby as you have incompatible mods");
-            }
+            // DISABLED: Mod compatibility check temporarily disabled
+            // if (Online && !IsOwner && Version.HasIncompatibility && !LobbyConfig.ModsAllowed)
+            // {
+            //     // notify the player to avoid confusion
+            //     Bundle.Hud2NS("lobby.modded");
+            //
+            //     LeaveLobby();
+            //     Log.Info("[LOBY] Left the lobby as you have incompatible mods");
+            // }
         };
 
         // get the owner after entering a lobby
