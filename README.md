@@ -2,6 +2,7 @@
 [![Stars](https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC)](https://github.com/LanresX/JaketRework)
 [![License](https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge)](https://github.com/LanresX/JaketRework/blob/main/LICENSE)
 [![Version](https://img.shields.io/badge/version-2.1.0-blue?style=for-the-badge)](https://github.com/LanresX/JaketRework/releases)
+[![Boosty](https://img.shields.io/badge/support-boosty-orange?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDJMMiAyMkgyMkwxMiAyWiIgZmlsbD0id2hpdGUiLz4KPC9zdmc+)](https://boosty.to/lanres)
 
 <div align="center">
   <img src="assets/icon.png" alt="JaketRework Logo" width="200"/>
