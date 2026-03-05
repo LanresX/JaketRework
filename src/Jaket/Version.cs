@@ -25,7 +25,7 @@ public static class Version
     public static string Readable => DEBUG ? $"{CURRENT}-beta" : CURRENT;
 
     /// <summary> List of mods compatible with Jaket. </summary>
-    public static string[] Compatible = { "Jaket" };
+    public static string[] Compatible = { "Jaket", "JaketRework" };
     /// <summary> Whether at least one incompatible mod is loaded. </summary>
     public static bool HasIncompatibility;
 
@@ -76,7 +76,11 @@ public static class Version
         }, code =>
         {
             List<string> incompatible = new();
-            Chainloader.PluginInfos.Keys.Each(p => Compatible.All(c => c != p), incompatible.Add);
+            // Filter out BepInEx system plugins and only check actual game mods
+            Chainloader.PluginInfos.Keys.Each(p => 
+                !p.StartsWith("BepInEx.") && // Ignore BepInEx system plugins
+                Compatible.All(c => c != p), 
+                incompatible.Add);
 
             if (HasIncompatibility = incompatible.Count > 0)
                 Log.Warning($"[UPDT] Incompatible mods found: {string.Join(", ", incompatible)}");
