@@ -15,7 +15,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyDescriptionAttribute("Multikill is still in development, so I made my own multiplayer mod for Ultrakill" +
     "")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("2.1.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("2.1.1+e1ec6ccee8d7b00a891558b8048e7d3b186c7c85")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("2.1.1+0cb02935d090163f8c13c386d34607dbb15cd4da")]
 [assembly: System.Reflection.AssemblyProductAttribute("JaketRework")]
 [assembly: System.Reflection.AssemblyTitleAttribute("JaketRework")]
 [assembly: System.Reflection.AssemblyVersionAttribute("2.1.1.0")]

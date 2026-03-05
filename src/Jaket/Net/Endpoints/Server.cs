@@ -135,6 +135,8 @@ public class Server : Endpoint, ISocketManager
 
     public override void Update()
     {
+        if (Manager == null) return; // Safety check to prevent NullReferenceException
+        
         Stats.MeasureTime(ref Stats.ReadMs, () => Manager.Receive());
         Stats.MeasureTime(ref Stats.WriteMs, () =>
         {
