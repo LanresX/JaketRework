@@ -14,11 +14,11 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyDescriptionAttribute("Multikill is still in development, so I made my own multiplayer mod for Ultrakill" +
     "")]
-[assembly: System.Reflection.AssemblyFileVersionAttribute("2.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("2.1.0+636915b8518c522baaf8cd5a80f1b637ab2e25d7")]
+[assembly: System.Reflection.AssemblyFileVersionAttribute("2.1.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("2.1.1+c7208f001068fc1dd8cdffd0e5282795b8b5d28a")]
 [assembly: System.Reflection.AssemblyProductAttribute("JaketRework")]
 [assembly: System.Reflection.AssemblyTitleAttribute("JaketRework")]
-[assembly: System.Reflection.AssemblyVersionAttribute("2.1.0.0")]
+[assembly: System.Reflection.AssemblyVersionAttribute("2.1.1.0")]
 
 // Создано классом WriteCodeFragment MSBuild.
 
