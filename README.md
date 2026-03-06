@@ -335,6 +335,7 @@ Support the development of JaketRework:
 
 - **GitHub Repository:** https://github.com/LanresX/JaketRework
 - **Discord Server:** https://discord.gg/USpt3hCBgn
+- **Reworker's Discord:** @lanres
 - **Original Jaket:** https://github.com/xzxADIxzx/Join-and-kill-em-together
 
 ---
