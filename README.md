@@ -16,7 +16,7 @@
 
   # JaketRework
 
-  Multiplayer mod for ULTRAKILL (Steam Spacewar, AppID `480`).
+  Multiplayer mod for ULTRAKILL.
   Maintained by [LanresX](https://github.com/LanresX). Based on [Jaket](https://github.com/xzxADIxzx/Join-and-kill-em-together) by xzxADIxzx.
 
   [Installation](#installation) · [Connecting](#connecting-to-a-lobby) · [Controls](#controls) · [Building](#building-from-source) · [Changelog](#changelog)
@@ -28,7 +28,7 @@
 
 JaketRework keeps the original Jaket multiplayer mod working on current ULTRAKILL builds (`Unity 2022.3.29f1`). It adds Steam lobbies, co-op campaign, versus modes, and synchronization for players, combat, items, enemies, doors, and altars.
 
-This build routes Steam networking through **Spacewar (AppID `480`)**. Steam must be running, and every player in the lobby should run the same version of the mod.
+Networking runs through Spacewar (so players on pirated copies can join). Steam must be running, and every player in the lobby should run the same version of the mod.
 
 ## Installation
 
@@ -36,7 +36,7 @@ This build routes Steam networking through **Spacewar (AppID `480`)**. Steam mus
 
 1. Install **BepInExPack** in your ULTRAKILL profile.
 2. Remove or disable any older copy of Jaket or JaketRework.
-3. Download the latest archive from [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-Thunderstore-2.1.2.zip` or `JaketRework-Spacewar.zip`).
+3. Download the latest archive from [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.2.zip`).
 4. In the mod manager, go to **Settings → Profile → Import local mod** and select the archive.
 5. Make sure Steam is running, then click **Start modded**.
 

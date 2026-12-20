@@ -16,7 +16,7 @@
 
   # JaketRework
 
-  Мультиплеерный мод для ULTRAKILL (Steam Spacewar, AppID `480`).
+  Мультиплеерный мод для ULTRAKILL.
   Поддерживает [LanresX](https://github.com/LanresX). Основан на [Jaket](https://github.com/xzxADIxzx/Join-and-kill-em-together) от xzxADIxzx.
 
   [Установка](#установка) · [Подключение](#как-подключиться-друг-к-другу) · [Управление](#управление) · [Сборка](#сборка-из-исходников) · [Изменения](#список-изменений)
@@ -28,7 +28,7 @@
 
 JaketRework адаптирует оригинальный мультиплеерный мод Jaket под актуальную версию ULTRAKILL (`Unity 2022.3.29f1`). В моде есть Steam-лобби, кооперативная кампания, PvP-режимы и синхронизация игроков, боя, предметов, врагов, дверей и алтарей.
 
-Сетевая часть переведена на **Steam Spacewar (AppID `480`)**. У всех игроков должен быть запущен Steam и установлена одинаковая версия мода.
+Сетевая часть переведена на игру Spacewar (чтобы можно было поиграть с пиратки). У всех игроков должен быть запущен Steam и установлена одинаковая версия мода.
 
 ## Установка
 
@@ -36,7 +36,7 @@ JaketRework адаптирует оригинальный мультиплеер
 
 1. Убедитесь, что в профиле ULTRAKILL установлен **BepInExPack**.
 2. Если раньше стояла обычная версия Jaket или старый JaketRework, удалите или отключите её.
-3. Скачайте свежий архив из [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-Thunderstore-2.1.2.zip` или `JaketRework-Spacewar.zip`).
+3. Скачайте свежий архив из [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.2.zip`).
 4. В менеджере модов перейдите в **Settings → Profile → Import local mod** и выберите архив.
 5. Запустите Steam, затем нажмите **Start modded**.
 
