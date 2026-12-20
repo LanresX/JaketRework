@@ -21,11 +21,11 @@ public class CyberGrindPatch
         if (LobbyController.Offline) return;
         if (LobbyController.IsOwner)
             CyberGrind.SyncPattern(pattern);
-        else
+        else if (CyberGrind.CurrentPattern != null)
             pattern = CyberGrind.CurrentPattern;
 
         // respawn the host
-        if (LobbyController.IsOwner && NewMovement.Instance.dead) Movement.CyberRespawn();
+        if (LobbyController.IsOwner && NewMovement.Instance && NewMovement.Instance.dead) Movement.CyberRespawn();
     }
 
     [HarmonyPrefix]
@@ -37,7 +37,7 @@ public class CyberGrindPatch
             // set the current wave number to the synced one
             __instance.currentWave = CyberGrind.CurrentWave;
             // prevent the launch of a new wave on the client in order to have time to synchronize it
-            ___anw.deadEnemies = -999;
+            if (___anw) ___anw.deadEnemies = -999;
         }
     }
 
@@ -45,13 +45,15 @@ public class CyberGrindPatch
     [HarmonyPatch("Update")]
     static void Counter(ref Text ___enemiesLeftText)
     {
-        if (LobbyController.Online && !LobbyController.IsOwner)
+        if (LobbyController.Online && !LobbyController.IsOwner && ___enemiesLeftText && EnemyTracker.Instance?.enemies != null)
         {
             var list = EnemyTracker.Instance.enemies;
-            list.RemoveAll(e => e == null || e.dead);
+            int alive = 0;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] && !list[i].dead) alive++;
 
             // the original counter is broken, so you have to do everything yourself
-            ___enemiesLeftText.text = list.Count.ToString();
+            ___enemiesLeftText.text = alive.ToString();
         }
     }
 }

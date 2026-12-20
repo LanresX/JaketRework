@@ -22,12 +22,12 @@ public class Emotes : MonoSingleton<Emotes>
     /// <summary> Time of the current emote start. </summary>
     public float StartTime;
     /// <summary> Whether the current emote is about to end. </summary>
-    public static bool Ends => Time.time - Instance.StartTime > Length[Current] && Length[Current] != -1f;
+    public static bool Ends => Instance != null && Current < Length.Length && Time.time - Instance.StartTime > Length[Current] && Length[Current] != -1f;
 
     private void Start()
     {
         // interrupt emote to prevent some bugs
-        Events.OnLoad += () => Instance.Play(0xFF);
+        Events.OnLoad += () => Instance?.Play(0xFF);
     }
 
     private void Update()
@@ -39,32 +39,35 @@ public class Emotes : MonoSingleton<Emotes>
     /// <summary> Plays the given emote animation. </summary>
     public void Play(byte emote)
     {
+        if (emote != 0xFF && emote >= Length.Length) emote = 0xFF;
+
         Current = emote;
         StartTime = Time.time;
 
-        Dest(nm.transform.Find("Doll Preview(Clone)")?.gameObject);
+        if (nm) Dest(nm.transform.Find("Doll Preview(Clone)")?.gameObject);
         Movement.UpdateState();
 
         UI.Spectator.Reset();
         UI.Skateboard.Toggle();
 
-        if (emote == 0xFF) return;
+        StopCoroutine("Clear");
+        if (emote == 0xFF || !nm) return;
 
         Doll.Preview(emote, Rps, Shop.SelectedHat, Shop.SelectedJacket, Networking.LocalPlayer.Team);
         Bundle.Hud("emote.info", true);
 
         // stop sliding to prevent preview from falling underground
-        nm.playerCollider.height = 3.5f;
-        nm.gc.transform.localPosition = new(0f, -1.256f, 0f);
+        if (nm.playerCollider) nm.playerCollider.height = 3.5f;
+        if (nm.gc) nm.gc.transform.localPosition = new(0f, -1.256f, 0f);
 
-        // restart the coroutine if the emote is not infinite
-        StopCoroutine("Clear");
+        // start the coroutine if the emote is not infinite
         if (Length[emote] != -1f) StartCoroutine("Clear");
     }
 
     /// <summary> Clears the current emote after the end of its animation. </summary>
     public IEnumerator Clear()
     {
+        if (Current >= Length.Length) yield break;
         yield return new WaitForSeconds(Length[Current] + .5f);
 
         if (Current == 0x03) LobbyController.Lobby?.SendChatString("#/r" + Rps);

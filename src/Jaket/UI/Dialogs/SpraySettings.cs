@@ -78,35 +78,37 @@ public class SpraySettings : Fragment
         base.Toggle();
         UI.Hide(UI.MidlGroup, this, Rebuild);
 
-        if (!Shown && SprayManager.Uploaded != SprayManager.Selected && SprayManager.Selected != null) SprayManager.UploadLocal();
+        if (!Shown && SprayManager.Uploaded != SprayManager.Selected && SprayManager.Selected != null && SprayManager.Selected.Valid) SprayManager.UploadLocal();
     }
 
     public override void Rebuild()
     {
-        preview.sprite = SprayManager.Selected != null ? SprayManager.Selected.Sprite : Tex.Mark;
+        preview.sprite = SprayManager.Selected != null ? (SprayManager.Selected.Sprite ?? Tex.Mark) : Tex.Mark;
 
         loaded.Clear();
         hidden.Clear();
 
         (loaded.transform as RectTransform).pivot = new(.5f, 1f);
-        (loaded.transform as RectTransform).sizeDelta = new(384f, SprayManager.Local.Count * 48f - 8f);
+        (loaded.transform as RectTransform).sizeDelta = new(384f, Mathf.Max(0f, SprayManager.Local.Count * 48f - 8f));
 
         SprayManager.Local.Each(s =>
         {
-            if (s.Name == Current)
+            if (!s.Valid)
+                loaded.TextButton(s.Short, red, () => Bundle.Hud("spray.toobig"));
+            else if (s.Name == Current)
                 loaded.FillButton(s.Short, green, () => { });
-            else if (s.Valid)
+            else
                 loaded.TextButton(s.Short, light, () =>
                 {
                     SprayManager.Selected = s;
                     Current = s.Name;
                     Rebuild();
                 });
-            else
-                loaded.TextButton(s.Short, red, () => Bundle.Hud("spray.toobig"));
         });
 
-        hidden.Toggle("#spray.show", b => Enabled = b).isOn = Enabled;
+        var showToggle = hidden.Toggle("#spray.show", b => Enabled = b);
+        showToggle.SetIsOnWithoutNotify(Enabled);
+        showToggle.colors = Builder.GetColor(Enabled);
 
         foreach (var blacklist in new bool[] { false, true })
         {
@@ -131,5 +133,5 @@ public class SpraySettings : Fragment
 
     public void Refresh() { SprayManager.Load(); Rebuild(); }
 
-    public void OpenFolder() => Application.OpenURL($"file://{Files.Sprays.Replace("\\", "/")}");
+    public void OpenFolder() => Application.OpenURL(new System.Uri(System.IO.Path.GetFullPath(Files.Sprays)).AbsoluteUri);
 }

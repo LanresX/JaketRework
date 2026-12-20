@@ -44,6 +44,6 @@ public static class Stats
     {
         sw.Restart();
         action();
-        store += sw.ElapsedTicks / 10000f;
+        store += (float)sw.Elapsed.TotalMilliseconds;
     }
 }

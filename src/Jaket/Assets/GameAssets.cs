@@ -2,14 +2,31 @@ namespace Jaket.Assets;
 
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
 
 /// <summary> Loader that manages the assets of the game. </summary>
 public static class GameAssets
 {
     #region loading
 
-    /// <summary> Asynchronously loads an asset by the given path. </summary>
-    public static void LoadAsync<T>(string path, Cons<T> cons) => Addressables.LoadAssetAsync<T>(path).Task.ContinueWith(t => cons(t.Result));
+    /// <summary> Asynchronously loads an asset by the given path on the Unity main thread. </summary>
+    public static void LoadAsync<T>(string path, Cons<T> cons)
+    {
+        var handle = Addressables.LoadAssetAsync<T>(path);
+        handle.Completed += h =>
+        {
+            if (h.Status == AsyncOperationStatus.Succeeded && h.Result != null)
+            {
+                try { cons?.Invoke(h.Result); }
+                catch (System.Exception ex) { Log.Error($"[ASET] Exception in asset callback for '{path}'", ex); }
+            }
+            else
+            {
+                Log.Warning($"[ASET] Failed to load addressable '{path}': {h.OperationException?.Message ?? h.Status.ToString()}");
+                if (h.IsValid()) Addressables.Release(h);
+            }
+        };
+    }
 
     /// <summary> Loads a prefab by the given path. </summary>
     public static void Prefab(string path, Cons<GameObject> cons) => LoadAsync(path.StartsWith("p/") ? $"Assets/Particles/{path[2..]}" : $"Assets/Prefabs/{path}", cons);

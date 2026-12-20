@@ -1,5 +1,6 @@
 ﻿namespace Jaket.World;
 
+using System.Text;
 using UnityEngine;
 
 using Jaket.Content;
@@ -21,55 +22,70 @@ public class CyberGrind
     /// <summary> Number of living players. </summary>
     public static int PlayersAlive()
     {
-        int amount = nm.dead ? 0 : 1;
+        int amount = (nm && !nm.dead) ? 1 : 0;
         Networking.Entities.Player(p => p.Health > 0, p => amount++);
         return amount;
     }
 
     /// <summary> Sends the current arena pattern to all clients. </summary>
-    public static void SyncPattern(ArenaPattern pattern) => Networking.Send(PacketType.CyberAction, 6 + (pattern.heights.Length + pattern.prefabs.Length) * 2, w =>
+    public static void SyncPattern(ArenaPattern pattern)
     {
-        // TODO parse pattern to optimize the size of the packet
-        w.Int(grid.currentWave);
-        w.String(pattern.heights);
-        w.String(pattern.prefabs);
-    });
+        if (!grid || pattern == null) return;
+
+        var heights = pattern.heights ?? "";
+        var prefabs = pattern.prefabs ?? "";
+        int size = 8 + Encoding.UTF8.GetByteCount(heights) + Encoding.UTF8.GetByteCount(prefabs);
+
+        Networking.Send(PacketType.CyberAction, size, w =>
+        {
+            // TODO parse pattern to optimize the size of the packet
+            w.Int(grid.currentWave);
+            w.LongString(heights);
+            w.LongString(prefabs);
+        });
+    }
 
     /// <summary> Reads and loads a pattern from memory. </summary>
     public static void LoadPattern(Reader r)
     {
         // read the wave and activate the Huge Flying Panel™
         CurrentWave = r.Int();
-        grid.waveNumberText.transform.parent.parent.gameObject.SetActive(true);
+        var panel = grid && grid.waveNumberText ? grid.waveNumberText.transform.parent?.parent : null;
+        if (panel) panel.gameObject.SetActive(true);
 
         // read the pattern and launch the wave
-        CurrentPattern = new ArenaPattern { heights = r.String(), prefabs = r.String() };
+        CurrentPattern = new ArenaPattern { heights = r.LongString(), prefabs = r.LongString() };
         LoadPattern(CurrentPattern);
     }
 
     /// <summary> Loads the given pattern and invokes the next wave. </summary>
     public static void LoadPattern(ArenaPattern pattern)
     {
+        if (!grid || pattern == null) return;
+
         // TODO replace with a patch
         // start a new wave with the synced pattern
         Call("NextWave", grid);
 
         // do not reset any value if it is the first load
         var col = grid.GetComponent<Collider>();
-        if (col.enabled)
+        if (col && col.enabled)
         {
             col.enabled = false; // start the timer and the music
-            ObjFind("Everything").transform.Find("Timer").gameObject.SetActive(true);
+            var timer = ObjFind("Everything")?.transform.Find("Timer");
+            if (timer) timer.gameObject.SetActive(true);
             return;
         }
 
         // play cheering sound effect
         var cr = CrowdReactions.Instance;
-        cr.React(cr.cheerLong);
+        if (cr) cr.React(cr.cheerLong);
+
+        if (!nm) return;
 
         if (nm.hp > 0)
         {
-            WeaponCharges.Instance.MaxCharges();
+            WeaponCharges.Instance?.MaxCharges();
 
             nm.ResetHardDamage();
             nm.exploded = false;

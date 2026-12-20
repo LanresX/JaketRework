@@ -44,7 +44,7 @@ public abstract class Entity
             data?.Invoke(w);
 
             // offset is formed from packet type and identifier
-            if (locally) Killed(new(w.Memory + 5), bytesCount);
+            if (locally) Killed(new(w.Memory + 5, bytesCount), bytesCount);
         });
     }
 
@@ -126,7 +126,11 @@ public abstract class Entity
             set => transform.localScale = value;
         }
 
-        private void Update() => Stats.MeasureTime(ref Stats.EntityMs, () => Patron.Update(Time.time - Patron.LastUpdate));
+        private void Update()
+        {
+            if (Patron == null) return;
+            Stats.MeasureTime(ref Stats.EntityMs, () => Patron.Update(Time.time - Patron.LastUpdate));
+        }
     }
 
     /// <summary> Widely used structure that interpolates floating point numbers. </summary>
@@ -149,9 +153,10 @@ public abstract class Entity
             prev = next;
             if (Mathf.Abs(Next - Prev) > .1f)
                 next = value + (Next - Prev) * .3f;
-            else
-            if (Mathf.Abs(Next - next) > .4f)
+            else if (Mathf.Abs(Next - next) > .4f)
                 prev = next = value;
+            else
+                next = value;
         }
 
         /// <summary> Returns an intermediate value. </summary>
@@ -168,7 +173,15 @@ public abstract class Entity
         public uint Id;
 
         private T value;
-        public T Value => value ?? (Networking.Entities[Id] is T t ? value = t : null);
+        public T Value
+        {
+            get
+            {
+                if (Networking.Entities.TryGetValue(Id, out var current) && current is T t && !t.Hidden)
+                    return value = t;
+                return value = null;
+            }
+        }
 
         public static implicit operator uint(Cache<T> ch) => ch.Id;
         public static implicit operator Cache<T>(uint id) => default(Cache<T>) with { Id = id };

@@ -102,22 +102,22 @@ public class Chat : Fragment
     {
         string Typing()
         {
-            var typing = new string[8];
-            int number = Shown ? 1 : 0;
+            var typing = new List<string>();
+            if (Shown) typing.Add(Bundle.Get("chat.you"));
 
-            if (Shown) typing[0] = Bundle.Get("chat.you");
+            Networking.Entities.Player(p => p.Typing && p.Id != AccId, p =>
+            {
+                if (!string.IsNullOrEmpty(p.Header?.Name)) typing.Add(p.Header.Name);
+            });
 
-            Networking.Entities.Player(p => p.Typing && p.Id != AccId, p => typing[number++] = p.Header.Name);
-
+            int number = typing.Count;
             if (number == 0) return null;
             if (number == 1 && Shown) return Bundle.Get("chat.you-only");
-            {
-                string list = string.Join(", ", typing, 0, Mathf.Min(number, 3));
 
-                if (number > 3) list += Bundle.Get("chat.others");
+            string list = string.Join(", ", typing.GetRange(0, Mathf.Min(number, 3)));
+            if (number > 3) list += Bundle.Get("chat.others");
 
-                return list += Bundle.Get(number == 1 ? "chat.single" : "chat.multiple");
-            }
+            return list + Bundle.Get(number == 1 ? "chat.single" : "chat.multiple");
         }
 
         chat.text = string.Join("\n", received.NonNulls(Shown ? 16 : 4));
@@ -156,7 +156,7 @@ public class Chat : Fragment
             }
         }
         // focus was lost for some unknown reason
-        Events.Post(Toggle);
+        Events.Post(() => { if (Shown) Toggle(); });
     }
 
     public void DisplayText(string msg, bool format = true)
@@ -170,7 +170,7 @@ public class Chat : Fragment
     /// <summary> Scrolls messages through the list of messages sent by the player. </summary>
     public void Scroll(bool up)
     {
-        if (sent[0] == null || !Shown || (up ? sent[index + 1] == null : index == 0)) return;
+        if (sent[0] == null || !Shown || (up ? index + 1 >= sent.Length || sent[index + 1] == null : index == 0)) return;
 
         if (index == 0) sent[0] = field.text;
 
@@ -246,6 +246,8 @@ public class Chat : Fragment
         private string[] messages;
         /// <summary> Index of the start of the sequence. </summary>
         private int start;
+
+        public int Length => messages.Length;
 
         public Messages(int size) => messages = new string[size];
 

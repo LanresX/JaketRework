@@ -1,5 +1,7 @@
 namespace Jaket.IO;
 
+using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using UnityEngine;
 
@@ -11,7 +13,7 @@ public static class Shop
     /// <summary> Path to the file in which the purchases are saved. </summary>
     public static string SavePath => Files.Join(GameProgressSaver.SavePath, "customization.bepis");
     /// <summary> The first jacket is approximately in the middle of the list, but not exactly, because there are two more hats. </summary>
-    public static int FirstJacket => Entries.Length / 2 + 1;
+    public static int FirstJacket => Entries == null ? 0 : Entries.Length / 2 + 1;
 
     /// <summary> Cosmetic trinkets that can be bought in the terminal shop. </summary>
     public static ShopEntry[] Entries;
@@ -24,16 +26,29 @@ public static class Shop
     /// <summary> Loads the list of shop entries. </summary>
     public static void Load(string json)
     {
-        json = Regex.Replace(json, "//.*?\n|\\[\n", string.Empty);
-        Entries = new ShopEntry[json.Count(c => c == '\n') / 4];
-
-        for (int i = 0, s = 0, e = 0; i < Entries.Length; i++)
+        if (string.IsNullOrEmpty(json))
         {
-            s = json.IndexOf('{', e);
-            e = json.IndexOf('}', s);
-
-            Entries[i] = JsonUtility.FromJson<ShopEntry>(json.Substring(s, e - s + 1));
+            Entries = [];
+            return;
         }
+
+        json = Regex.Replace(json, "//[^\r\n]*", string.Empty);
+        var list = new List<ShopEntry>();
+        int pos = 0;
+
+        while (pos < json.Length)
+        {
+            int s = json.IndexOf('{', pos);
+            if (s == -1) break;
+            int e = json.IndexOf('}', s);
+            if (e == -1) break;
+
+            var entry = JsonUtility.FromJson<ShopEntry>(json.Substring(s, e - s + 1));
+            if (entry != null) list.Add(entry);
+            pos = e + 1;
+        }
+
+        Entries = list.ToArray();
     }
 
     #region save & load
@@ -55,24 +70,57 @@ public static class Shop
     {
         SelectedHat = 0;
         SelectedJacket = FirstJacket;
-        Unlocked = 0L;
+        Unlocked = 0UL;
 
-        if (Files.Exists(SavePath)) Files.Read(SavePath, r =>
+        if (Files.Exists(SavePath))
         {
-            SelectedHat = r.ReadInt32();
-            SelectedJacket = r.ReadInt32();
-            Unlocked = r.ReadUInt64();
-        });
+            try
+            {
+                Files.Read(SavePath, r =>
+                {
+                    SelectedHat = r.ReadInt32();
+                    SelectedJacket = r.ReadInt32();
+                    Unlocked = r.ReadUInt64();
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[SHOP] Failed to load purchases from {SavePath}: {ex.Message}");
+                SelectedHat = 0;
+                SelectedJacket = FirstJacket;
+                Unlocked = 0UL;
+            }
+        }
+
+        if (Entries != null && Entries.Length > 0)
+        {
+            SelectedHat = Mathf.Clamp(SelectedHat, 0, Entries.Length - 1);
+            SelectedJacket = Mathf.Clamp(SelectedJacket, 0, Entries.Length - 1);
+        }
+        else
+        {
+            SelectedHat = 0;
+            SelectedJacket = 0;
+        }
     }
 
     #endregion
     #region progress
 
     /// <summary> Whether the given entry was purchased in this save. </summary>
-    public static bool IsUnlocked(int entryId) => Entries[entryId].cost == 0 || (Unlocked & 1U << entryId) == 1U << entryId;
+    public static bool IsUnlocked(int entryId)
+    {
+        if (Entries == null || entryId < 0 || entryId >= Entries.Length) return false;
+        if (Entries[entryId].cost == 0) return true;
+        return entryId < 64 && (Unlocked & (1UL << entryId)) != 0UL;
+    }
 
     /// <summary> Purchases the given entry. </summary>
-    public static void Unlock(int entryId) => Unlocked |= 1U << entryId;
+    public static void Unlock(int entryId)
+    {
+        if (Entries == null || entryId < 0 || entryId >= Entries.Length || entryId >= 64) return;
+        Unlocked |= 1UL << entryId;
+    }
 
     /// <summary> Returns the icon of the given entry. </summary>
     public static Sprite Icon(int entryId) => ModAssets.ShopIcons[Entries[entryId].historicalId];

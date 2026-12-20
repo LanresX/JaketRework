@@ -2,6 +2,7 @@ namespace Jaket.Harmony;
 
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 using Jaket.Content;
 using Jaket.Net;
@@ -28,20 +29,38 @@ public static class GunsPatch
     [HarmonyPostfix]
     static void MatFix(WeaponIcon __instance, Renderer[] ___variationColoredRenderers)
     {
-        var color = ColorBlindSettings.Instance.variationColors[(int)__instance.weaponDescriptor.variationColor];
-
         if (__instance.GetComponentInParent<Entity.Agent>() == null) return;
 
-        if (__instance.TryGetComponent(out Revolver r)) r.screenMR?.Properties(b => b.SetColor("_Color", color), true);
+        var cbs = ColorBlindSettings.Instance;
+        if (!cbs || !__instance.weaponDescriptor || cbs.variationColors == null) return;
 
-        ___variationColoredRenderers.Each(r => r.Properties(b => b.SetColor("_EmissiveColor", color), true));
+        int colorIdx = (int)__instance.weaponDescriptor.variationColor;
+        if ((uint)colorIdx >= (uint)cbs.variationColors.Length) return;
+
+        var color = cbs.variationColors[colorIdx];
+
+        if (__instance.TryGetComponent(out Revolver r) && r.screenMR)
+            r.screenMR.Properties(b => b.SetColor("_Color", color), true);
+
+        if (___variationColoredRenderers != null)
+        {
+            for (int i = 0; i < ___variationColoredRenderers.Length; i++)
+            {
+                var renderer = ___variationColoredRenderers[i];
+                if (!renderer) continue;
+                var mat = renderer.sharedMaterial;
+                if (mat && mat.HasProperty("_EmissiveColor"))
+                    renderer.Properties(b => b.SetColor("_EmissiveColor", color), true);
+            }
+        }
     }
 
-    [HarmonyPatch(typeof(GroundCheck), "Update")]
+    [HarmonyPatch(typeof(GroundCheck), nameof(GroundCheck.UpdateState))]
     [HarmonyPrefix]
     static void Shock(GroundCheck __instance)
     {
-        if (LobbyController.Offline || __instance.superJumpChance <= 0f || __instance.superJumpChance >= Time.deltaTime || !NewMovement.Instance.stillHolding) return;
+        var nm = NewMovement.Instance;
+        if (LobbyController.Offline || !nm || !__instance.shockwave || __instance.superJumpChance <= 0f || __instance.superJumpChance > Time.deltaTime || !nm.stillHolding) return;
 
         Networking.Send(PacketType.Punch, 21, w =>
         {
@@ -49,24 +68,25 @@ public static class GunsPatch
             w.Byte(0x01);
 
             w.Vector(__instance.transform.position);
-            w.Float(NewMovement.Instance.slamForce);
+            w.Float(nm.slamForce);
         });
         if (Version.DEBUG) Log.Debug("[GUNS] Caught shockwave explosion");
     }
 
     [HarmonyPatch(typeof(Punch), "BlastCheck")]
     [HarmonyPrefix]
-    static void Blast(bool ___holdingInput)
+    static void Blast(InputAction ___heldAction)
     {
-        if (LobbyController.Offline || !___holdingInput) return;
+        var cc = CameraController.Instance;
+        if (LobbyController.Offline || !cc || ___heldAction == null || !___heldAction.IsPressed()) return;
 
         Networking.Send(PacketType.Punch, 29, w =>
         {
             w.Id(AccId);
             w.Byte(0x02);
 
-            w.Vector(CameraController.Instance.GetDefaultPos() + CameraController.Instance.transform.forward * 2f);
-            w.Vector(CameraController.Instance.transform.localEulerAngles);
+            w.Vector(cc.GetDefaultPos() + cc.transform.forward * 2f);
+            w.Vector(cc.transform.eulerAngles);
         });
         if (Version.DEBUG) Log.Debug("[GUNS] Caught blastwave explosion");
     }
@@ -75,15 +95,16 @@ public static class GunsPatch
     [HarmonyPrefix]
     static void PumpShotgun(Shotgun __instance)
     {
-        if (LobbyController.Offline || __instance.variation != 1 || __instance.primaryCharge != 3) return;
+        var cc = CameraController.Instance;
+        if (LobbyController.Offline || !cc || __instance.variation != 1 || __instance.primaryCharge != 3) return;
 
         Networking.Send(PacketType.Punch, 29, w =>
         {
             w.Id(AccId);
             w.Byte(0x03);
 
-            w.Vector(CameraController.Instance.transform.position + CameraController.Instance.transform.forward);
-            w.Vector(CameraController.Instance.transform.localEulerAngles);
+            w.Vector(cc.transform.position + cc.transform.forward);
+            w.Vector(cc.transform.eulerAngles);
         });
         if (Version.DEBUG) Log.Debug("[GUNS] Caught shotgun explosion");
     }
@@ -92,15 +113,16 @@ public static class GunsPatch
     [HarmonyPrefix]
     static void PumpHammer(ShotgunHammer __instance, bool ___forceWeakHit, int ___tier)
     {
-        if (LobbyController.Offline) return;
+        var cc = CameraController.Instance;
+        if (LobbyController.Offline || !cc) return;
 
         Networking.Send(PacketType.Punch, 29, w =>
         {
             w.Id(AccId);
             w.Byte((byte)(0xF0 + (__instance.primaryCharge << 2) + (___forceWeakHit ? 0 : ___tier)));
 
-            w.Vector(CameraController.Instance.transform.position + CameraController.Instance.transform.forward * 2.5f);
-            w.Vector(CameraController.Instance.transform.localEulerAngles);
+            w.Vector(cc.transform.position + cc.transform.forward * 2.5f);
+            w.Vector(cc.transform.eulerAngles);
         });
         if (Version.DEBUG) Log.Debug("[GUNS] Caught hammer explosion");
     }

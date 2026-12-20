@@ -34,19 +34,24 @@ public class GameConfig : Fragment
             Component<Bar>(b.ScrollH(Gamemodes.All.Length * 228f - 8f, 300f).content.gameObject, s =>
             {
                 s.Setup(false, 0f);
-                Events.Post(() => ModAssets.CardIcons.All(t => t != null), () => Gamemodes.All.Each(m =>
+                float deadline = Time.realtimeSinceStartup + 30f;
+                Events.Post(() => ModAssets.CardIcons.All(t => t != null) || Time.realtimeSinceStartup >= deadline, () =>
                 {
-                    var img = s.Image(ModAssets.CardIcons[(byte)m], 220f).transform;
-                    var btn = Builder.Rect("Mode", img, Lib.Rect.Fill                );
-                    var txt = Builder.Rect("Text", btn, Lib.Rect.Fill with { Y = 8f });
-
-                    Builder.Button(btn, Tex.Large, white, () =>
+                    if (!ModAssets.CardIcons.All(t => t != null)) return;
+                    Gamemodes.All.Each(m =>
                     {
-                        selected = m;
-                        Rebuild();
+                        var img = s.Image(ModAssets.CardIcons[(byte)m], 220f).transform;
+                        var btn = Builder.Rect("Mode", img, Lib.Rect.Fill                );
+                        var txt = Builder.Rect("Text", btn, Lib.Rect.Fill with { Y = 8f });
+
+                        Builder.Button(btn, Tex.Large, white, () =>
+                        {
+                            selected = m;
+                            Rebuild();
+                        });
+                        Builder.Text(txt, $"#gameconfig.titles.No{(byte)m}", 42, white, TextAnchor.LowerCenter);
                     });
-                    Builder.Text(txt, $"#gameconfig.titles.No{(byte)m}", 42, white, TextAnchor.LowerCenter);
-                }));
+                });
             });
 
             info = b.Text("keen eye", 200f, align: TextAnchor.UpperLeft, color: light);
@@ -81,8 +86,11 @@ public class GameConfig : Fragment
 
         info.text = Bundle.Format($"gameconfig.briefs.No{(byte)selected}", builder.ToString());
 
-        slowmo.isOn = LobbyConfig.Slowmo;
-        hammer.isOn = LobbyConfig.Hammer;
+        bool slowmoVal = LobbyConfig.Slowmo, hammerVal = LobbyConfig.Hammer;
+        slowmo.SetIsOnWithoutNotify(slowmoVal);
+        slowmo.colors = Builder.GetColor(slowmoVal);
+        hammer.SetIsOnWithoutNotify(hammerVal);
+        hammer.colors = Builder.GetColor(hammerVal);
 
         slowmo.interactable = hammer.interactable = LobbyController.IsOwner;
     }

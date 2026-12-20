@@ -16,8 +16,9 @@ public class Buffer
     /// <summary> Sets the data value at a given position. </summary>
     public void Set(int pos, int value)
     {
-        // fill the list to the desired position with zeros
-        while (pos >= data.Count) data.Add(0);
+        if (pos < 0) return;
+        // fill the list to the desired position with silence midpoint (128)
+        while (pos >= data.Count) data.Add(128);
         data[pos] = value;
     }
 
@@ -39,7 +40,7 @@ public class Buffer
     public float[] GetFloats()
     {
         float[] floats = new float[data.Count];
-        for (int i = 0; i < data.Count; i++) floats[i] = (data[i] - 127) / 255f;
+        for (int i = 0; i < data.Count; i++) floats[i] = (data[i] - 128) / 128f;
 
         return floats;
     }

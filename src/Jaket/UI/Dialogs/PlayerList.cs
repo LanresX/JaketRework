@@ -13,14 +13,20 @@ using static Jaket.UI.Lib.Pal;
 /// <summary> Dialog that displays all players and teams. </summary>
 public class PlayerList : Fragment
 {
-    public PlayerList(Transform root) : base(root, "PlayerList", true) => Events.OnTeamChange += () =>
+    public PlayerList(Transform root) : base(root, "PlayerList", true)
     {
-        if (Shown)
+        void Refresh()
         {
-            Rebuild();
-            Sidebar.transform.Each(c => c.localScale = Vector3.one);
+            if (Shown)
+            {
+                Rebuild();
+                Sidebar?.transform.Each(c => c.localScale = Vector3.one);
+            }
         }
-    };
+        Events.OnTeamChange += Refresh;
+        Events.OnMemberJoin += _ => Refresh();
+        Events.OnMemberLeave += _ => Refresh();
+    }
 
     public override void Toggle()
     {

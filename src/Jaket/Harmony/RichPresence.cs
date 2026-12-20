@@ -27,6 +27,8 @@ public static class RichPresence
     [HarmonyPrefix]
     static void Steam()
     {
+        if (!SteamClient.IsValid) return;
+
         /* group friends according to the lobby they are joined to
          * to learn more about this, check out the following links
          * https://wiki.facepunch.com/steamworks/Grouping_Friends
@@ -36,11 +38,13 @@ public static class RichPresence
         {
             SteamFriends.SetRichPresence("steam_player_group", "");
             SteamFriends.SetRichPresence("steam_player_group_size", "");
+            SteamFriends.SetRichPresence("connect", "");
         }
         else
         {
             SteamFriends.SetRichPresence("steam_player_group", LobbyConfig.Name);
-            SteamFriends.SetRichPresence("steam_player_group_size", LobbyController.Lobby?.MemberCount.ToString());
+            SteamFriends.SetRichPresence("steam_player_group_size", LobbyController.Lobby?.MemberCount.ToString() ?? "");
+            SteamFriends.SetRichPresence("connect", $"+connect_lobby {LobbyController.Lobby?.Id}");
         }
     }
 
@@ -48,7 +52,7 @@ public static class RichPresence
     [HarmonyPrefix]
     static void Steam(string key, ref string value)
     {
-        if (LobbyController.Offline) return;
+        if (LobbyController.Offline || string.IsNullOrEmpty(value)) return;
 
         // #AtCyberGrind is a localization string for Cyber Grind, just "%difficulty% | Cyber Grind: Wave %wave%" without setting its values
         if (key == "wave") value += " | Multiplayer via Jaket";

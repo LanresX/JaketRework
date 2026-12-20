@@ -41,7 +41,7 @@ public class PlayerIndicators : Fragment
         targets.Clear();
         indicators.Clear();
 
-        if (Scene != "Level 2-S" && Scene != "Intermission1" && Scene != "Intermission2") Networking.Entities.Player(p => p.Team.Ally(), Add);
+        if (Scene != "Main Menu" && Scene != "Level 2-S" && Scene != "Intermission1" && Scene != "Intermission2") Networking.Entities.Player(p => p.Team.Ally(), Add);
     }
 
     /// <summary> Adds a new indicator pointing to the given player. </summary>
@@ -54,7 +54,7 @@ public class PlayerIndicators : Fragment
     /// <summary> Updates the size and rotation of the given indicator. </summary>
     public void Update(RemotePlayer target, UICircle indicator)
     {
-        if (target == null || indicator == null) return;
+        if (target == null || indicator == null || !NewMovement.Instance || !CameraController.Instance) return;
 
         var dst = Vector3.Distance(NewMovement.Instance.transform.position, target.Position);
         var cam = CameraController.Instance.transform;

@@ -28,6 +28,8 @@ public static class Log
     /// <summary> Logs that are being written at the moment. </summary>
     public static List<string> Writing;
 
+    /// <summary> Synchronization lock for log queue and flush state. </summary>
+    private static readonly object sync = new();
     /// <summary> Output point for Unity and in-game console. </summary>
     public static Logger Logger;
     /// <summary> Output point for long-term logging. </summary>
@@ -36,7 +38,7 @@ public static class Log
     /// <summary> Creates output points for logs. </summary>
     public static void Load()
     {
-        Events.InternalFlushFinish = () => Ready = true;
+        Events.InternalFlushFinish = () => { lock (sync) Ready = true; };
         Events.EveryDozen += Flush;
 
         Logger = new("Jaket");
@@ -46,7 +48,7 @@ public static class Log
     /// <summary> Formats and writes the message to the output points. </summary>
     public static void LogLevel(Level level, string msg)
     {
-        Logger.Record(level == Level.Debug ? $"<color={Gray}>{msg}</color>" : msg, level switch
+        Logger?.Record(level == Level.Debug ? $"<color={Gray}>{msg}</color>" : msg, level switch
         {
             Level.Debug   => PLevel.Info,
             Level.Info    => PLevel.Info,
@@ -55,20 +57,63 @@ public static class Log
             _             => PLevel.Off,
         });
 
-        ToWrite.Add($"[{Time}] [{(char)level}] {msg}");
-        if (ToWrite.Count >= STORAGE_CAPACITY) Flush();
+        bool shouldFlush;
+        lock (sync)
+        {
+            ToWrite.Add($"[{Time}] [{(char)level}] {msg}");
+            shouldFlush = ToWrite.Count >= STORAGE_CAPACITY;
+        }
+        if (shouldFlush) Flush();
     }
 
     /// <summary> Flushes all logs to a file; creates a folder if it doesn't exist. </summary>
     public static void Flush()
     {
-        if (ToWrite.Count == 0 || !Ready) return;
+        List<string> batch;
+        string targetFile;
+        lock (sync)
+        {
+            if (ToWrite.Count == 0 || !Ready || string.IsNullOrEmpty(File)) return;
+            batch = Writing = ToWrite;
+            ToWrite = new(STORAGE_CAPACITY);
+            Ready = false;
+            targetFile = File;
+        }
 
-        Files.MakeDir(Files.Logs);
-        Files.Append(File, Writing = ToWrite);
+        try
+        {
+            Files.MakeDir(Files.Logs);
+            Files.Append(targetFile, batch);
+        }
+        catch (Exception ex)
+        {
+            lock (sync) Ready = true;
+            UnityEngine.Debug.LogError($"[Jaket] Log flush failed: {ex}");
+        }
+    }
 
-        ToWrite = new(STORAGE_CAPACITY);
-        Ready = false;
+    /// <summary> Synchronously flushes buffered logs during application shutdown. </summary>
+    public static void FlushSync()
+    {
+        List<string> batch;
+        string targetFile;
+        lock (sync)
+        {
+            if (ToWrite.Count == 0 || string.IsNullOrEmpty(File)) return;
+            batch = ToWrite;
+            ToWrite = new(STORAGE_CAPACITY);
+            targetFile = File;
+        }
+
+        try
+        {
+            Files.MakeDir(Files.Logs);
+            Files.AppendSync(targetFile, batch);
+        }
+        catch (Exception ex)
+        {
+            UnityEngine.Debug.LogError($"[Jaket] Synchronous log flush failed: {ex}");
+        }
     }
 
     /// <summary> Any kind of mere info or flood. </summary>

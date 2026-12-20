@@ -25,7 +25,9 @@ public abstract class OwnableEntity : Entity
     /// <summary> Transfers the ownership to the local player. </summary>
     public void TakeOwnage()
     {
-        if (IsOwner || Locked) return;
+        if (IsOwner) return;
+        bool ownerLeft = Owner != 0u && LobbyController.Online && !LobbyController.Contains(Owner);
+        if (Locked && !ownerLeft) return;
         if (Version.DEBUG) Log.Debug($"[ENTS] Transferred the ownership of {Id} from {Owner} to {AccId}");
 
         Owner = AccId;
@@ -40,11 +42,12 @@ public abstract class OwnableEntity : Entity
     /// <summary> Reads the entity's owner from a snapshot. </summary>
     protected bool ReadOwner(ref Reader r)
     {
-        LastUpdate = Time.time;
-
         var id = r.Id();
-        if (id != Owner && !Locked)
+        if (id != Owner)
         {
+            bool ownerLeft = Owner != 0u && LobbyController.Online && !LobbyController.Contains(Owner);
+            if (Locked && !ownerLeft) return true;
+
             if (Version.DEBUG) Log.Debug($"[ENTS] Transferred the ownership of {Id} from {Owner} to {id}");
 
             Owner = id;
@@ -52,6 +55,7 @@ public abstract class OwnableEntity : Entity
 
             OnTransfer?.Invoke();
         }
+        LastUpdate = Time.time;
         return IsOwner;
     }
 }

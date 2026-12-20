@@ -1,6 +1,7 @@
 namespace Jaket.Net;
 
 using Steamworks;
+using System;
 using System.Collections.Generic;
 
 /// <summary> Class responsible for configuring the lobby. </summary>
@@ -28,18 +29,30 @@ public static class LobbyConfig
     public static string Level
     {
         get => Get("level");
-        set => Set("level", value switch
+        set
         {
-            "Intro"          => "How?",
-            "Main Menu"      => "How?",
-            "Tutorial"       => "Tutorial",
-            "Intermission1"  => "Intermission",
-            "Intermission2"  => "Intermission",
-            "uk_construct"   => "Sandbox",
-            "Endless"        => "Cyber Grind",
-            "CreditsMuseum2" => "Museum",
-            _ => value[6..]
-        });
+            var custom = Jaket.Compat.AngryCompat.GetDisplayName();
+            if (!string.IsNullOrEmpty(custom))
+            {
+                Set("level", custom);
+                return;
+            }
+
+            Set("level", value switch
+            {
+                null             => "Menu",
+                "Intro"          => "How?",
+                "Main Menu"      => "How?",
+                "Tutorial"       => "Tutorial",
+                "Intermission1"  => "Intermission",
+                "Intermission2"  => "Intermission",
+                "uk_construct"   => "Sandbox",
+                "Endless"        => "Cyber Grind",
+                "CreditsMuseum2" => "Museum",
+                _ when value.Length > 6 && value.StartsWith("Level ") => value[6..],
+                _ => value
+            });
+        }
     }
     /// <summary> Whether the slow motion modifier is enabled. </summary>
     public static bool Slowmo
@@ -75,18 +88,18 @@ public static class LobbyConfig
     public static float PPP
     {
         get => int.TryParse(Get("ppp"), out int ppp) ? ppp / 8f : 0f;
-        set => Set("ppp", ((int)value).ToString());
+        set => Set("ppp", ((int)System.Math.Round(value * 8f)).ToString());
     }
     /// <summary> List of privileged players, they can use cheats. </summary>
     public static IEnumerable<string> Privileged
     {
-        get => Get("privileged").Split(' ');
+        get => (Get("privileged") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         set => Set("privileged", string.Join(' ', value));
     }
     /// <summary> List of banned players, account ids to be accurate. </summary>
     public static IEnumerable<string> Banned
     {
-        get => Get("banned").Split(' ');
+        get => (Get("banned") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         set => Set("banned", string.Join(' ', value));
     }
 

@@ -1,12 +1,12 @@
 namespace Jaket.Sprays;
 
-using Steamworks.Data;
 using UnityEngine;
 
 using Jaket.Content;
 using Jaket.IO;
 using Jaket.Net;
 using Jaket.Net.Admin;
+using Jaket.Net.Endpoints;
 
 /// <summary> Class responsible for distributing spray images between clients. </summary>
 public static class SprayDistributor
@@ -23,40 +23,54 @@ public static class SprayDistributor
     public static bool Busy => uploads.Any(s => !s.Done) || downloads.Any(s => !s.Done);
 
     /// <summary> Initializes an uploading of an image. </summary>
-    public static void Upload(uint owner, SprayImage image, Connection target)
+    public static void Upload(uint owner, SprayImage image, P2PConnection target)
     {
-        Networking.Send(PacketType.ImageHeader, 8, w =>
-        {
-            w.Id(owner);
-            w.Int(image.Data.Length);
-        },
-        (data, size) => Networking.Send(target, data, size));
+        if (image == null || target == null) return;
+        var data = image.Data;
+        if (data == null || data.Length <= 0 || data.Length > SprayImage.MAX_IMAGE_SIZE) return;
 
+        int slot = -1;
         for (int i = 0; i < uploads.Length; i++)
         {
-            if (uploads[i].Owner == owner || uploads[i].Done)
+            if ((uploads[i].Owner == owner && uploads[i].Target == target) || uploads[i].Done)
             {
-                uploads[i] = default(Stream) with { Owner = owner, Image = image, Target = target, Chunks = new(image.Data.Length) };
+                slot = i;
                 break;
             }
         }
+        if (slot == -1) return;
+
+        uploads[slot] = default(Stream) with { Owner = owner, Image = image, Target = target, Chunks = new(data.Length) };
+
+        Networking.Send(PacketType.ImageHeader, 8, w =>
+        {
+            w.Id(owner);
+            w.Int(data.Length);
+        },
+        (packet, size) => Networking.Send(target, packet, size));
+
         if (Version.DEBUG) Log.Debug($"[SPRY] Uploading a spray owner by {owner}");
     }
 
     /// <summary> Initializes a downloading of an image. </summary>
     public static void Download(uint owner, int bytesCount)
     {
-        if (bytesCount > SprayImage.MAX_IMAGE_SIZE && LobbyController.IsOwner)
+        if (bytesCount <= 0) return;
+        if (bytesCount > SprayImage.MAX_IMAGE_SIZE)
         {
-            Administration.Ban(owner);
-            Log.Warning($"[ADMIN] {owner} was blocked: enormous spray");
+            if (LobbyController.IsOwner)
+            {
+                Administration.Ban(owner);
+                Log.Warning($"[ADMIN] {owner} was blocked: enormous spray");
+            }
+            return;
         }
-        else if (bytesCount > SprayImage.MAX_IMAGE_SIZE) return;
 
         for (int i = 0; i < downloads.Length; i++)
         {
             if (downloads[i].Owner == owner || downloads[i].Done)
             {
+                if (!downloads[i].Done) downloads[i].Image?.Dispose();
                 downloads[i] = default(Stream) with { Owner = owner, Image = new(new byte[bytesCount]), Chunks = new(bytesCount) };
                 break;
             }
@@ -65,7 +79,7 @@ public static class SprayDistributor
     }
 
     /// <summary> Processes all of the upload streams. </summary>
-    public static void ProcessUploads() => uploads.Each(s => !s.Done, s =>
+    public static void ProcessUploads() => uploads.Each(s => !s.Done && s.Target != null && s.Image?.Data != null, s =>
     {
         int bytesCount = s.Chunks.BytesCount;
 
@@ -84,7 +98,7 @@ public static class SprayDistributor
     /// <summary> Processes a download stream of the given member. </summary>
     public static void ProcessDownload(uint owner, int bytesCount, Reader r) => downloads.Each(s => !s.Done && s.Owner == owner, s =>
     {
-        if (bytesCount != s.Chunks.BytesCount) return; // something went wrong
+        if (bytesCount <= 0 || bytesCount != s.Chunks.BytesCount) return; // something went wrong
 
         r.Bytes(s.Image.Data, s.Chunks.Processed, bytesCount);
 
@@ -92,7 +106,12 @@ public static class SprayDistributor
 
         if (Version.DEBUG) Log.Debug($"[SPRY] Downloaded {s.Chunks.Progress * 100f:0.00}% of a spray owner by {s.Owner}");
 
-        if (s.Done) SprayManager.Remote[s.Owner] = s.Image;
+        if (s.Done)
+        {
+            if (SprayManager.Remote.TryGetValue(s.Owner, out var prev) && !ReferenceEquals(prev, s.Image))
+                prev?.Dispose();
+            SprayManager.Remote[s.Owner] = s.Image;
+        }
     });
 
     /// <summary> Removes all of the streams of the given member. </summary>
@@ -100,11 +119,15 @@ public static class SprayDistributor
     {
         for (int i = 0; i < uploads.Length; i++)
         {
-            if (owner == null || uploads[i].Owner == owner) uploads[i] = default;
+            if (owner == null || uploads[i].Owner == owner || uploads[i].Target?.UserData == owner) uploads[i] = default;
         }
         for (int i = 0; i < downloads.Length; i++)
         {
-            if (owner == null || downloads[i].Owner == owner) downloads[i] = default;
+            if (owner == null || downloads[i].Owner == owner)
+            {
+                if (!downloads[i].Done) downloads[i].Image?.Dispose();
+                downloads[i] = default;
+            }
         }
     }
 
@@ -118,7 +141,7 @@ public static class SprayDistributor
         /// <summary> Table counting proccessed chunks of the spray image. </summary>
         public ChunkTable Chunks;
         /// <summary> Endpoint to upload the spray image to, may be null. </summary>
-        public Connection Target;
+        public P2PConnection Target;
 
         /// <summary> Whether the streaming process is completed or interrupted. </summary>
         public readonly bool Done => Chunks == null || Chunks.Processed == Chunks.ImageSize;
@@ -132,7 +155,7 @@ public static class SprayDistributor
         /// <summary> Size of the chunk to be processed on the next subtick. </summary>
         public int BytesCount => Mathf.Min(CHUNK_SIZE, ImageSize - Processed);
         /// <summary> Ratio of processed bytes to the image size. </summary>
-        public float Progress => (float)Processed / ImageSize;
+        public float Progress => ImageSize <= 0 ? 0f : (float)Processed / ImageSize;
 
         public ChunkTable(int size) => ImageSize = size;
     }

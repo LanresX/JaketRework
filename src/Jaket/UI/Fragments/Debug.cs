@@ -15,7 +15,7 @@ using static Jaket.UI.Lib.Pal;
 /// <summary> Fragment that provides access to networking statistics. </summary>
 public class Debug : Fragment
 {
-    static Transform cc => CameraController.Instance.transform;
+    static Transform cc => CameraController.Instance ? CameraController.Instance.transform : null;
 
     /// <summary> Warehouses containing a lot of diverse information. </summary>
     private Data readBs, sentBs, readMs, writeMs, entityMs, commonMs, totalMs, flushMs;
@@ -130,10 +130,11 @@ public class Debug : Fragment
 
     public void Raycast()
     {
+        if (!cc) return;
         if (Physics.Raycast(cc.position, cc.forward, out var hit, float.MaxValue, EnvMask | 0x400000))
         {
             var agent = hit.collider.GetComponentInParent<Entity.Agent>();
-            if (agent)
+            if (agent && agent.Patron != null)
                 Log.Debug($"[ENTS] Caught an entity of {agent.Patron.Type} type");
             else
                 Log.Debug($"[ENTS] Couldn't catch an entity of any kind");
@@ -171,7 +172,8 @@ public class Debug : Fragment
         {
             var x = -16f;
             var o = new Vector2[data.Length];
-            for (int i = 0; i < data.Length; i++) o[i] = new(x += 16f, At(i) / peak * 240f);
+            bool valid = peak > 0f;
+            for (int i = 0; i < data.Length; i++) o[i] = new(x += 16f, valid ? At(i) / peak * 240f : 0f);
 
             Graph.color = Label.color;
             Graph.Points = o;

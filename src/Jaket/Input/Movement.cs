@@ -32,6 +32,8 @@ public class Movement : MonoSingleton<Movement>
     private Spray spray;
     /// <summary> Hold time of the emote wheel key. </summary>
     private float holdTime;
+    /// <summary> Whether slow motion was applied by this mod on the previous update. </summary>
+    private static bool lastSlowmo;
 
     #region general
 
@@ -40,15 +42,15 @@ public class Movement : MonoSingleton<Movement>
         Events.OnLoad += () => UpdateState(true);
         Events.EveryHalf += () =>
         {
-            if (ch.cheatsEnabled && LobbyController.Online && !Administration.Privileged)
+            if (ch && ch.cheatsEnabled && LobbyController.Online && !Administration.Privileged)
             {
                 ch.cheatsEnabled = false;
-                cm.transform.Find("Cheats Overlay").Each(c => c.gameObject.SetActive(false));
+                cm?.transform.Find("Cheats Overlay")?.Each(c => c.gameObject.SetActive(false));
 
-                (Get("idToCheat", cm) as Dictionary<string, ICheat>).Values.Each(cm.DisableCheat);
+                if (cm && Get("idToCheat", cm) is Dictionary<string, ICheat> cheats) cheats.Values.Each(cm.DisableCheat);
                 Bundle.Hud("unprivileged");
             }
-            if (ac.majorEnabled && LobbyController.Online)
+            if (ac && ac.majorEnabled && LobbyController.Online)
             {
                 ac.majorEnabled = false;
                 Bundle.Hud("major-assist");
@@ -71,7 +73,7 @@ public class Movement : MonoSingleton<Movement>
         if (Keybind.PlayerInds.Tap()) UI.PlayerInds.Toggle();
         if (Keybind.PlayerInfo.Tap()) UI.PlayerInfo.Toggle();
 
-        if ((Keybind.Point.Tap() || Keybind.Spray.Tap()) && Physics.Raycast(cc.transform.position, cc.transform.forward, out var hit, float.MaxValue, EnvMask))
+        if (nm && !nm.dead && cc && (Keybind.Point.Tap() || Keybind.Spray.Tap()) && Physics.Raycast(cc.transform.position, cc.transform.forward, out var hit, float.MaxValue, EnvMask))
         {
             // rotate the normal towards the local player a little so that when placed on the ground it is rotated correctly
             var normal = Vector3.RotateTowards(hit.normal, nm.transform.position - hit.point, .001f, 0f);
@@ -94,7 +96,7 @@ public class Movement : MonoSingleton<Movement>
             });
         }
 
-        if (Keybind.EmoteWheel.Down() && !WeaponWheel.Instance.gameObject.activeSelf)
+        if (Keybind.EmoteWheel.Down() && !(WeaponWheel.Instance && WeaponWheel.Instance.gameObject.activeSelf))
         {
             holdTime += Time.deltaTime;
             if (!UI.Emote.Shown && holdTime > .25f) UI.Emote.Show();
@@ -106,7 +108,7 @@ public class Movement : MonoSingleton<Movement>
         }
 
         if (Keybind.Chat.Tap()) UI.Chat.Toggle();
-        if (Keybind.Spectate.Tap()) Suicide();
+        if (Keybind.Spectate.Tap() && nm && !nm.dead) Suicide();
 
         if (Input.GetKeyDown(KeyCode.F4)) UI.Debug.Toggle();
         if (Input.GetKeyDown(KeyCode.F5)) UI.Debug.Clear();
@@ -123,16 +125,16 @@ public class Movement : MonoSingleton<Movement>
             UI.Skateboard.UpdateVehicle();
         }
 
-        if (Emotes.Current != 0xFF || (LobbyController.Online && nm.dead))
+        if (nm && (Emotes.Current != 0xFF || (LobbyController.Online && nm.dead)))
         {
             UI.Spectator.UpdateInput();
             UI.Spectator.UpdateCamera(!nm.dead && Emotes.Ends);
 
             // turn on gravity, because if the taunt was launched on the ground, then it is disabled by default
-            nm.rb.useGravity = true;
+            if (nm.rb) nm.rb.useGravity = true;
         }
 
-        if (!nm.dead) nm.rb.constraints = UI.AnyDialog
+        if (nm && !nm.dead && nm.rb) nm.rb.constraints = UI.AnyDialog
             ? RigidbodyConstraints.FreezeAll
             : Emotes.Current == 0xFF || Emotes.Current == 0x0B
                 ? RigidbodyConstraints.FreezeRotation
@@ -157,25 +159,29 @@ public class Movement : MonoSingleton<Movement>
         }
         static void ToggleHud(bool enable)
         {
-            nm.screenHud.SetActive(enable);
-            gc.gameObject.SetActive(enable);
+            if (nm && nm.screenHud) nm.screenHud.SetActive(enable);
+            if (gc) gc.gameObject.SetActive(enable);
         }
         bool
             dialog = UI.AnyDialog,
             locked = dialog || Emotes.Current != 0xFF || (LobbyController.Offline && falling);
 
-        ToggleCursor(dialog || Scene == "Level 2-S");
+        ToggleCursor(dialog || Scene == "Level 2-S" || Scene == "Main Menu");
+        if (!nm) return;
+
         ToggleHud(Emotes.Current == 0xFF && !nm.dead);
 
         if (nm.dead) return;
 
-        nm.activated = fc.activated = gc.activated = !locked;
-        cc.activated = !locked && !UI.Emote.Shown;
+        nm.activated = !locked;
+        if (fc) fc.activated = !locked;
+        if (gc) gc.activated = !locked;
+        if (cc) cc.activated = !locked && !UI.Emote.Shown;
 
-        if (!locked) fc.YesFist();
+        if (!locked && fc) fc.YesFist();
 
-        OptionsManager.Instance.frozen = Emotes.Current != 0xFF;
-        Console.Instance.enabled       = Emotes.Current == 0xFF;
+        if (OptionsManager.Instance) OptionsManager.Instance.frozen = Emotes.Current != 0xFF;
+        if (Console.Instance)        Console.Instance.enabled       = Emotes.Current == 0xFF;
     }
 
     /// <summary> Respawns the player at the given position with the given rotation. </summary>
@@ -199,7 +205,7 @@ public class Movement : MonoSingleton<Movement>
     public static void CyberRespawn() => Respawn(new(0f, 80f, 62.5f), 0f, true);
 
     /// <summary> Kills the player immediately. </summary>
-    public static void Suicide() => nm.GetHurt(nm.hp, true, 0f, instablack: true, ignoreInvincibility: true);
+    public static void Suicide() { if (nm) nm.GetHurt(nm.hp, true, 0f, instablack: true, ignoreInvincibility: true); }
 
     #endregion
     #region harmony
@@ -216,7 +222,32 @@ public class Movement : MonoSingleton<Movement>
     [HarmonyPostfix]
     static void Scale()
     {
-        if (LobbyController.Online) Time.timeScale = Gameflow.Slowmo ? .5f : 1f;
+        if (!LobbyController.Online)
+        {
+            if (lastSlowmo)
+            {
+                lastSlowmo = false;
+                if (Mathf.Approximately(Time.timeScale, .5f)) Time.timeScale = 1f;
+            }
+            return;
+        }
+        bool paused = OptionsManager.Instance && OptionsManager.Instance.paused;
+        bool wheel = WeaponWheel.Instance && WeaponWheel.Instance.gameObject.activeSelf;
+        if (paused || wheel || Time.timeScale == 0f) return;
+
+        if (Gameflow.Slowmo)
+        {
+            if (Mathf.Approximately(Time.timeScale, 1f))
+            {
+                Time.timeScale = .5f;
+                lastSlowmo = true;
+            }
+        }
+        else if (lastSlowmo)
+        {
+            lastSlowmo = false;
+            if (Mathf.Approximately(Time.timeScale, .5f)) Time.timeScale = 1f;
+        }
     }
 
     [HarmonyPatch(typeof(NewMovement), nameof(NewMovement.GetHurt))]
@@ -229,7 +260,7 @@ public class Movement : MonoSingleton<Movement>
         if (__instance.hp > 0 && __instance.hp - damage <= 0)
         {
             LobbyController.Lobby?.SendChatString("#/d");
-            Emotes.Instance.Play(0xFF);
+            Emotes.Instance?.Play(0xFF);
         }
     }
 
@@ -244,15 +275,14 @@ public class Movement : MonoSingleton<Movement>
     [HarmonyPatch(typeof(CheatsController), nameof(CheatsController.Update))]
     [HarmonyPatch(typeof(ULTRAKILL.Cheats.Noclip), "UpdateTick")]
     [HarmonyPatch(typeof(ULTRAKILL.Cheats.Flight), "Update")]
-    [HarmonyPatch(typeof(Grenade), "Update")]
     [HarmonyPrefix]
-    static bool GrenadeRide() => !(UI.AnyDialog || Emotes.Current != 0xFF || nm.dead);
+    static bool GrenadeRide() => !(UI.AnyDialog || Emotes.Current != 0xFF || (nm && nm.dead));
 
     [HarmonyPatch(typeof(WeaponWheel), "OnEnable")]
     [HarmonyPrefix]
     static void Superiority()
     {
-        if (UI.Emote.Shown) WeaponWheel.Instance.gameObject.SetActive(false);
+        if (UI.Emote.Shown && WeaponWheel.Instance) WeaponWheel.Instance.gameObject.SetActive(false);
     }
 
     [HarmonyPatch(typeof(CameraFrustumTargeter), "CurrentTarget", MethodType.Setter)]

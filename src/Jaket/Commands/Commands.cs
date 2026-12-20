@@ -90,11 +90,18 @@ public static class Commands
 
         Handler.Register("plushie", "<name>", "Spawn a plushie by name", args =>
         {
-            var name = args.Length == 0 ? null : args[0];
+            if (args.Length == 0)
+            {
+                chat.Receive("[red]Insufficient number of arguments.");
+                return;
+            }
+            var name = args[0];
             int type = GameAssets.Plushies.IndexOf(n => n.Contains(name));
 
             if (type == -1)
                 chat.Receive($"[red]Couldn't find a plushie named {name}.");
+            else if (!NewMovement.Instance)
+                chat.Receive("[red]Cannot spawn a plushie right now.");
             else
                 Entities.Items.Make(EntityType.Hakita + (byte)type, NewMovement.Instance.transform.position);
         });
@@ -105,17 +112,17 @@ public static class Commands
 
             if (LobbyController.Online && !LobbyController.IsOwner) chat.Receive("[red]Only the owner of the lobby can load levels.");
 
-            else if (args.Length >= 1 && args[0].Length >= 2 && "sandbox sbtest".Contains(args[0]))
+            else if (args.Length >= 1 && args[0] is "sandbox" or "sbtest")
             {
                 LoadScn("uk_construct");
                 chat.Receive("[green]Sandbox is loading...");
             }
-            else if (args.Length >= 1 && args[0].Length >= 2 && "cyber grind cg".Contains(args[0]))
+            else if (args.Length >= 1 && args[0] is "cyber" or "grind" or "cg")
             {
                 LoadScn("Endless");
                 chat.Receive("[green]The Cyber Grind is loading...");
             }
-            else if (args.Length >= 1 && args[0].Length >= 2 && "credits museum".Contains(args[0]))
+            else if (args.Length >= 1 && args[0] is "credits" or "museum")
             {
                 LoadScn("CreditsMuseum2");
                 chat.Receive("[green]Museum is loading...");

@@ -19,13 +19,15 @@ public class SamAPI
         Sam.Text2Phonemes(text, out int[] output);
         Sam.SetInput(output);
 
-        return Sam.GetBuffer().GetFloats();
+        var buffer = Sam.GetBuffer();
+        return buffer?.GetFloats() ?? [];
     }
 
     /// <summary> Wraps Sam's voice into an audio clip. </summary>
     public static AudioClip Clip(string text)
     {
         float[] data = Say(text);
+        if (data == null || data.Length == 0) return null;
 
         AudioClip clip = AudioClip.Create("Sam", data.Length, 1, 22050, false);
         clip.SetData(data, 0); // Sam uses a very rare frequency of 22050 hertz
@@ -36,11 +38,19 @@ public class SamAPI
     /// <summary> Tries to speak the text via the given audio source. </summary>
     public static void TryPlay(string text, AudioSource source)
     {
+        if (!source) return;
         try
         {
-            source.clip = Clip(Bundle.CutColors(text));
+            var clip = Clip(Bundle.CutColors(text));
+            if (!clip) return;
+
+            if (source.clip) UnityEngine.Object.Destroy(source.clip);
+            source.clip = clip;
             source.Play();
         }
-        catch (Exception) { } // in fact, anything can happen, that's why try catch is needed
+        catch (Exception ex)
+        {
+            Log.Warning($"[SAM] Failed to play TTS: {ex.Message}");
+        }
     }
 }

@@ -30,8 +30,8 @@ public class Skateboard : Fragment
     /// <summary> Boost charge used to dash forward. </summary>
     private float boost
     {
-        get => nm.boostCharge;
-        set => nm.boostCharge = value;
+        get => nm ? nm.boostCharge : 0f;
+        set { if (nm) nm.boostCharge = value; }
     }
     /// <summary> When the maximum speed is exceeded, deceleration is activated. </summary>
     private bool decelerates;
@@ -65,6 +65,7 @@ public class Skateboard : Fragment
 
     public void UpdateVehicle()
     {
+        if (!nm || !cb) return;
         for (int i = 0; i < 3; i++)
         {
             bars[i].ProgressColor = boost < 100f ? cb.staminaEmptyColor : boost < 100f * (i + 1) ? cb.staminaChargingColor : cb.staminaColor;
@@ -78,7 +79,7 @@ public class Skateboard : Fragment
         if (speed >= 80f && !decelerates)
         {
             decelerates = true;
-            particles = Inst(nm.fallParticle, nm.transform);
+            if (nm.fallParticle) particles = Inst(nm.fallParticle, nm.transform);
         }
         if (speed <= 40f && decelerates)
         {
@@ -87,7 +88,7 @@ public class Skateboard : Fragment
         }
 
         var player = nm.transform;
-        nm.rb.velocity = (player.forward * speed) with { y = nm.rb.velocity.y };
+        if (nm.rb) nm.rb.velocity = (player.forward * speed) with { y = nm.rb.velocity.y };
 
         // prevent the front and rear wheels from falling underground
         void Check(Vector3 pos)
@@ -100,9 +101,11 @@ public class Skateboard : Fragment
 
     public void UpdateInput()
     {
+        if (!nm) return;
         if (Input.GetKeyDown(KeyCode.LeftShift))
         {
-            if (boost >= 100f || (AssistController.Instance.majorEnabled && AssistController.Instance.infiniteStamina))
+            bool infStamina = AssistController.Instance && AssistController.Instance.majorEnabled && AssistController.Instance.infiniteStamina;
+            if (boost >= 100f || infStamina)
             {
                 speed += 20f;
                 boost -= 100f;
@@ -110,12 +113,13 @@ public class Skateboard : Fragment
                 // major assists make it possible to dash endlessly, that's why boost charge must be clamped
                 if (boost < 0f) boost = 0f;
 
-                Inst(nm.dodgeParticle, nm.transform.position, nm.transform.rotation);
-                AudioSource.PlayClipAtPoint(nm.dodgeSound, nm.transform.position);
+                if (nm.dodgeParticle) Inst(nm.dodgeParticle, nm.transform.position, nm.transform.rotation);
+                if (nm.dodgeSound) AudioSource.PlayClipAtPoint(nm.dodgeSound, nm.transform.position);
             }
-            else Inst(nm.staminaFailSound);
+            else if (nm.staminaFailSound) Inst(nm.staminaFailSound);
         }
-        nm.transform.Rotate(Vector3.up * InputManager.Instance.InputSource.Move.ReadValue<Vector2>().x * 120f * Time.deltaTime);
+        if (InputManager.Instance != null)
+            nm.transform.Rotate(Vector3.up * InputManager.Instance.InputSource.Move.ReadValue<Vector2>().x * 120f * Time.deltaTime);
     }
 
     #endregion

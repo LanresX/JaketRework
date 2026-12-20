@@ -43,6 +43,7 @@ public class Damage : Vendor
     /// <summary> Delivers remote damage from the network. </summary>
     public void Deal(EnemyIdentifier eid, float damage)
     {
+        if (!eid || !float.IsFinite(damage) || damage <= 0f) return;
         eid.hitter = "network";
         eid.DeliverDamage(eid.gameObject, default, default, damage, false);
     }
@@ -50,12 +51,20 @@ public class Damage : Vendor
     /// <summary> Invokes the patch logic if the hitten collider is an entity. </summary>
     public bool Deal<T>(Component instance, Patch<T> patch, Collider other = null, EnemyIdentifier eid = null) where T : Entity
     {
-        if (instance.TryGetComponent(out Entity.Agent a) && a.Patron is T t)
+        if (instance && instance.TryGetComponent(out Entity.Agent a) && a.Patron is T t)
         {
-            if (!eid && !other.TryGetComponent(out eid)) eid = other.GetComponent<EnemyIdentifierIdentifier>()?.eid;
+            if (!eid && other)
+            {
+                if (!other.TryGetComponent(out eid)) eid = other.GetComponent<EnemyIdentifierIdentifier>()?.eid;
+            }
             if (!eid) return t.IsOwner;
 
-            if (t.IsOwner && eid.TryGetComponent(out Entity.Agent target)) return patch(eid, target.Patron.Id, target.Patron is RemotePlayer p && p.Team.Ally(), t);
+            if (t.IsOwner)
+            {
+                if (eid.TryGetComponent(out Entity.Agent target) && target.Patron != null)
+                    return patch(eid, target.Patron.Id, target.Patron is RemotePlayer p && p.Team.Ally(), t);
+                return true;
+            }
             return false;
         }
         else return true;
@@ -71,9 +80,13 @@ public class Damage : Vendor
     [HarmonyPrefix]
     static void MeleeDmg(EnemyIdentifier __instance, float multiplier)
     {
-        if (__instance.dead || multiplier == 0f) return;
+        if (!__instance || __instance.dead || !float.IsFinite(multiplier) || multiplier <= 0f) return;
 
-        if (Melee.Any(t => t == __instance.hitter) && __instance.TryGetComponent(out Entity.Agent a)) Entities.Damage.Deal(a.Patron.Id, multiplier);
+        if (Melee.Any(t => t == __instance.hitter) && __instance.TryGetComponent(out Entity.Agent a) && a.Patron != null)
+        {
+            if (a.Patron is RemotePlayer p && p.Team.Ally()) return;
+            Entities.Damage.Deal(a.Patron.Id, multiplier);
+        }
 
         if (Version.DEBUG) Log.Debug($"[ENTS] Damage of {multiplier} units was dealt by {__instance.hitter}");
     }

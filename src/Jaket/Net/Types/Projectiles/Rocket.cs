@@ -33,11 +33,11 @@ public class Rocket : OwnableEntity
 
         if (IsOwner)
         {
-            w.Vector(agent.Position);
-            w.Vector(agent.Rotation);
+            w.Vector(agent ? agent.Position : Vector3.zero);
+            w.Vector(agent ? agent.Rotation : Vector3.zero);
 
-            w.Bool(grenade.frozen);
-            w.Bool(grenade.playerRiding);
+            w.Bool(grenade && grenade.frozen);
+            w.Bool(grenade && grenade.playerRiding);
         }
         else
         {
@@ -63,7 +63,11 @@ public class Rocket : OwnableEntity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(posX.Init, posY.Init, posZ.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(posX.Init, posY.Init, posZ.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -78,7 +82,7 @@ public class Rocket : OwnableEntity
         OnTransfer = () =>
         {
             player = Owner;
-            rb.isKinematic = !IsOwner;
+            if (rb) rb.isKinematic = !IsOwner;
         };
 
         Locked = false;
@@ -88,9 +92,7 @@ public class Rocket : OwnableEntity
 
     public override void Update(float delta)
     {
-        agent.name = IsOwner ? "O" : frozen ? "S" : "R";
-
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         if (riding)
             player.Value?.Acquire(agent);
@@ -100,24 +102,28 @@ public class Rocket : OwnableEntity
             agent.Position = new(posX.Get(delta),      posY.Get(delta),      posZ.Get(delta)     );
             agent.Rotation = new(rotX.GetAngle(delta), rotY.GetAngle(delta), rotZ.GetAngle(delta));
         }
-        cs.Each(c => c.enabled = !riding);
+        cs?.Each(c => { if (c) c.enabled = !riding; });
 
-        if (grenade.hooked) TakeOwnage();
+        if (grenade && grenade.hooked) TakeOwnage();
     }
 
     public override void Damage(Reader r) { }
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
-        Dest(agent.gameObject);
+        if (agent) Dest(agent.gameObject);
 
-        if (left >= 1) // harmless (environment), normal (entity), big (any beam), super (midair), ultra (malicious)
+        if (grenade)
         {
-            r.Bools(out var harmless, out var big, out var super, out var ultra, out _, out _, out _, out _);
-            grenade.Explode(big, harmless, super, ultra ? 2f : 1f, ultra);
+            if (left >= 1) // harmless (environment), normal (entity), big (any beam), super (midair), ultra (malicious)
+            {
+                r.Bools(out var harmless, out var big, out var super, out var ultra, out _, out _, out _, out _);
+                grenade.Explode(big, harmless, super, ultra ? 2f : 1f, ultra);
+            }
+            grenade.enemy = true; // check coins
         }
-        grenade.enemy = true; // check coins
     }
 
     #endregion
@@ -149,7 +155,7 @@ public class Rocket : OwnableEntity
     [HarmonyPrefix]
     static void Death(Grenade __instance)
     {
-        if (__instance.TryGetComponent(out Agent a) && a.Patron is Rocket r) r.Kill();
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Rocket r && !r.Hidden) r.Kill();
     }
 
     [HarmonyPatch(typeof(Grenade), nameof(Grenade.PlayerRideStart))]
@@ -158,10 +164,10 @@ public class Rocket : OwnableEntity
     {
         if (__instance.TryGetComponent(out Agent a) && a.Patron is Rocket r)
         {
-            if (r.riding) return false;
+            if (r.Hidden || r.riding) return false;
 
             r.TakeOwnage();
-            return true;
+            return r.IsOwner;
         }
         else return true;
     }
@@ -170,7 +176,7 @@ public class Rocket : OwnableEntity
     [HarmonyPostfix]
     static void Stop(Grenade __instance, ref bool __result)
     {
-        if (__instance.name != "O") __result = __instance.name == "S";
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Rocket r && !r.IsOwner) __result = r.frozen;
     }
 
     [HarmonyPatch(typeof(Grenade), nameof(Grenade.Collision), [typeof(Collider)])]
@@ -179,7 +185,8 @@ public class Rocket : OwnableEntity
     {
         if (ally)
         {
-            Physics.IgnoreCollision(__instance.GetComponent<Collider>(), other);
+            var col = __instance.GetComponent<Collider>();
+            if (col && other) Physics.IgnoreCollision(col, other);
             return false;
         }
         else return true;

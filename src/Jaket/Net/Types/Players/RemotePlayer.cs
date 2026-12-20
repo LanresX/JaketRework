@@ -44,6 +44,10 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
     /// <summary> Last spray created by the player. </summary>
     public Spray Spray;
 
+    private byte emote = 0xFF, rps;
+    private bool walking, sliding, falling, slaming, dashing, riding, hooking, shopping;
+    private bool disassembled;
+
     public RemotePlayer(uint id, EntityType type) : base(id, type) { }
 
     #region snapshot
@@ -61,8 +65,16 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         w.Byte(Health);
         w.Byte(Charge);
 
-        w.Player(Team, Weapon, Doll.Emote, Doll.Rps, Typing);
-        Doll.WriteAnim(w);
+        if (Doll != null)
+        {
+            w.Player(Team, Weapon, Doll.Emote, Doll.Rps, Typing);
+            Doll.WriteAnim(w);
+        }
+        else
+        {
+            w.Player(Team, Weapon, emote, rps, Typing);
+            w.Bools(walking, sliding, falling, slaming, dashing, riding, hooking, shopping);
+        }
     }
 
     public override void Read(Reader r)
@@ -78,10 +90,24 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         Health = r.Byte();
         Charge = r.Byte();
 
-        if (Doll == null) return;
+        r.Player(out Team, out Weapon, out emote, out rps, out Typing);
+        r.Bools(out walking, out sliding, out falling, out slaming, out dashing, out riding, out hooking, out shopping);
 
-        r.Player(out Team, out Weapon, out Doll.Emote, out Doll.Rps, out Typing);
-        Doll.ReadAnim(r);
+        if (Doll != null) ApplyState();
+    }
+
+    private void ApplyState()
+    {
+        Doll.Emote    = emote;
+        Doll.Rps      = rps;
+        Doll.Walking  = walking;
+        Doll.Sliding  = sliding;
+        Doll.Falling  = falling;
+        Doll.Slaming  = slaming;
+        Doll.Dashing  = dashing;
+        Doll.Riding   = riding;
+        Doll.Hooking  = hooking;
+        Doll.Shopping = shopping;
     }
 
     #endregion
@@ -102,15 +128,20 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
             // recreate the weapon if the animation is over
             if (Doll.Emote == 0xFF) LastWeapon = 0xFF;
             // or destroy it if the animation has started
-            else Doll.Hand.Each(Dest);
+            else if (Doll.Hand) Doll.Hand.Each(Dest);
         });
         Doll.Assign(agent.transform);
+        ApplyState();
+        disassembled = false;
 
         Header ??= new(this);
         Header.Assign(agent.transform);
 
-        enemyId.tag = "Enemy";
-        enemyId.weakPoint = Doll.Head.gameObject;
+        if (enemyId)
+        {
+            enemyId.tag = "Enemy";
+            if (Doll.Head) enemyId.weakPoint = Doll.Head.gameObject;
+        }
 
         LastTeam = (Team)0xFF;
         LastWeapon = 0xFF;
@@ -118,10 +149,15 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
 
     public override void Update(float delta)
     {
+        if (Doll == null || !agent) return;
         if (Doll.Animator == null)
         {
             if (Health != 0) // the player has respawned, the agent needs to be recreated
             {
+                Doll.LastEmote = 0xFF;
+                Doll.WasFalling = false;
+                Doll.WasHooking = false;
+                disassembled = false;
                 Dest(agent.gameObject);
                 Create();
             }
@@ -129,18 +165,24 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         }
         else if (Health == 0) Disassemble();
 
-        agent.Position     = new(bodyX.Get(delta), bodyY.Get(delta), bodyZ.Get(delta));
-        Doll.Hook.position = new(hookX.Get(delta), hookY.Get(delta), hookZ.Get(delta));
+        agent.Position = new(bodyX.Get(delta), bodyY.Get(delta), bodyZ.Get(delta));
         agent.Rotation = new(0f, bodyRotation.GetAngle(delta));
         Doll.HeadAngle =         headRotation.GetAngle(delta);
 
-        Doll.Hook.LookAt(agent.Position);
-        Doll.Hook.Rotate(Vector3.up * 180f, Space.Self);
-        Doll.HookWinch.SetPosition(0, Doll.HookRoot.position);
-        Doll.HookWinch.SetPosition(1, Doll.Hook.position);
+        if (Doll.Hook)
+        {
+            Doll.Hook.position = new(hookX.Get(delta), hookY.Get(delta), hookZ.Get(delta));
+            Doll.Hook.LookAt(agent.Position);
+            Doll.Hook.Rotate(Vector3.up * 180f, Space.Self);
+            if (Doll.HookWinch && Doll.HookRoot)
+            {
+                Doll.HookWinch.SetPosition(0, Doll.HookRoot.position);
+                Doll.HookWinch.SetPosition(1, Doll.Hook.position);
+            }
+        }
 
         Doll.Update();
-        enemyId.machine.health = 4242f;
+        if (enemyId && enemyId.machine) enemyId.machine.health = 4242f;
 
         if (LastTeam != Team)
         {
@@ -154,7 +196,11 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         }
     }
 
-    public override void Damage(Reader r) => Entities.Damage.Deal(enemyId, r.Float());
+    public override void Damage(Reader r)
+    {
+        float dmg = r.Float();
+        if (enemyId) Entities.Damage.Deal(enemyId, dmg);
+    }
 
     public override void Killed(Reader r, int left)
     {
@@ -162,15 +208,16 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         if (agent == null) return;
 
         Hidden = true;
-        Header.Hide();
+        Header?.Hide();
         Disassemble();
-        Dest(agent);
-        Dest(Doll.Hand.gameObject);
+        if (Doll?.Hand) Dest(Doll.Hand.gameObject);
+        Dest(agent.gameObject);
         Events.OnTeamChange.Fire();
     }
 
     public void Update(Harpoon harpoon, uint target)
     {
+        if (!enemyId || enemyId.drillers == null || !harpoon) return;
         if (target == Id)
         {
             if (!enemyId.drillers.Contains(harpoon)) enemyId.drillers.Add(harpoon);
@@ -178,30 +225,50 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         else enemyId.drillers.Remove(harpoon);
     }
 
-    public void Toggle(bool on) => cs.Each(c => c, c => c.enabled = on);
+    public void Toggle(bool on) => cs?.Each(c => c, c => c.enabled = on);
 
     #endregion
     #region other
 
     /// <summary> Approximate position of the player used by spectators and indicators. </summary>
     public Vector3 Position => agent == null ? Vector3.zero : agent.Position + Vector3.up * 2.5f;
+    /// <summary> Whether this remote player currently has an active living doll in the scene. </summary>
+    public bool HasAliveAgent => agent != null && Health > 0 && Doll != null && Doll.Animator != null;
+    /// <summary> Body position suitable for teammate respawning. </summary>
+    public Vector3 RespawnPosition => agent == null ? Vector3.zero : agent.Position + Vector3.up * 1.5f;
+    /// <summary> Yaw angle of the remote player. </summary>
+    public float RespawnYaw => agent == null ? 0f : agent.Rotation.y;
+    /// <summary> Transform used as an enemy targeting anchor for this remote player. </summary>
+    public Transform TargetTransform => Doll?.Head ? Doll.Head : (agent ? agent.transform : null);
+    /// <summary> Creates an EnemyTarget pointing strictly at this remote player without enemy-infighting side effects. </summary>
+    public EnemyTarget MakeEnemyTarget()
+    {
+        var tr = TargetTransform;
+        return tr ? new EnemyTarget(tr) : null;
+    }
 
     /// <summary> Breaks the player doll into multiple peaces. </summary>
     public void Disassemble()
     {
-        // destroy the animation controller and rigdol the model
-        enemyId.machine.GoLimp();
+        if (disassembled) return;
+        disassembled = true;
 
-        if (Doll.WingLight)    Dest(Doll.WingLight);
-        if (Doll.SlidParticle) Dest(Doll.SlidParticle.gameObject);
-        if (Doll.SlamParticle) Dest(Doll.SlamParticle.gameObject);
+        // destroy the animation controller and rigdol the model
+        if (enemyId && enemyId.machine) enemyId.machine.GoLimp();
+
+        if (Doll != null)
+        {
+            if (Doll.WingLight)    Dest(Doll.WingLight);
+            if (Doll.SlidParticle) Dest(Doll.SlidParticle.gameObject);
+            if (Doll.SlamParticle) Dest(Doll.SlamParticle.gameObject);
+        }
     }
 
     /// <summary> Acquires the given rocket and its transform. </summary>
     public void Acquire(Agent rocket)
     {
         // the agent is inaccessible outside of this class, so the check has to be done here
-        if (rocket.Parent == agent.transform) return;
+        if (!agent || !rocket || rocket.Parent == agent.transform) return;
 
         rocket.Parent = agent.transform;
         rocket.transform.localPosition = Vector3.back;
@@ -211,6 +278,7 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
     /// <summary> Plays an animation or produces an explosion. </summary>
     public void Punch(Reader r)
     {
+        if (r.Remaining < 1) return;
         var type = r.Byte();
         var tier = type >> 0 & 0x03;
         var chrg = type >> 2 & 0x03;
@@ -219,16 +287,33 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         switch (type)
         {
             case 0x00:
-                Doll.Animator?.SetTrigger(r.Bool() ? "parry" : "punch");
+                if (r.Remaining < 1) return;
+                Doll?.Animator?.SetTrigger(r.Bool() ? "parry" : "punch");
                 break;
             case 0x01:
-                Component<PhysicalShockwave>(Inst(Vendor.Prefabs[(byte)EntityType.Shockwave], r.Vector()), s => { s.force = 11250f * r.Float(); s.hasHurtPlayer = false; }, true);
+                if (r.Remaining < 16) return;
+                var shockPos = r.Vector();
+                var force = r.Float();
+                if (!float.IsFinite(force)) return;
+                var shockPrefab = Vendor.Prefabs[(byte)EntityType.Shockwave];
+                if (!shockPrefab) return;
+                Component<PhysicalShockwave>(Inst(shockPrefab, shockPos), s => { if (s) { s.force = 11250f * force; s.hasHurtPlayer = false; } }, true);
                 break;
             case 0x02:
-                Inst(Vendor.Prefabs[(byte)EntityType.Blastwave], r.Vector(), Quaternion.Euler(r.Vector()));
+                if (r.Remaining < 24) return;
+                var blastPos = r.Vector();
+                var blastRot = r.Vector();
+                var blastPrefab = Vendor.Prefabs[(byte)EntityType.Blastwave];
+                if (!blastPrefab) return;
+                Inst(blastPrefab, blastPos, Quaternion.Euler(blastRot));
                 break;
             case 0x03:
-                Inst(Vendor.Prefabs[(byte)EntityType.ShotgunExplosion], r.Vector(), Quaternion.Euler(r.Vector())).GetComponentsInChildren<Explosion>().Each(e =>
+                if (r.Remaining < 24) return;
+                var shotPos = r.Vector();
+                var shotRot = r.Vector();
+                var shotPrefab = Vendor.Prefabs[(byte)EntityType.ShotgunExplosion];
+                if (!shotPrefab) return;
+                Inst(shotPrefab, shotPos, Quaternion.Euler(shotRot)).GetComponentsInChildren<Explosion>().Each(e =>
                 {
                     e.enemyDamageMultiplier = 1f;
                     e.damage = 50;
@@ -236,11 +321,16 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
                 });
                 break;
             default:
+                if (type < 0xF0 || tier >= 3 || r.Remaining < 24) return;
                 Vector3 pos = r.Vector(), rot = r.Vector();
 
-                Inst(Vendor.Prefabs[(byte)EntityType.HammerParticleLight + tier], pos, Quaternion.Euler(rot));
+                var particlePrefab = Vendor.Prefabs[(byte)EntityType.HammerParticleLight + tier];
+                if (particlePrefab) Inst(particlePrefab, pos, Quaternion.Euler(rot));
                 if (chrg == 0) return;
-                Inst(Vendor.Prefabs[(byte)EntityType.HammerExplosionWeak + temp], pos, Quaternion.Euler(rot)).GetComponentsInChildren<Explosion>().Each(e =>
+
+                var hammerPrefab = Vendor.Prefabs[(byte)EntityType.HammerExplosionWeak + temp];
+                if (!hammerPrefab) return;
+                Inst(hammerPrefab, pos, Quaternion.Euler(rot)).GetComponentsInChildren<Explosion>().Each(e =>
                 {
                     if (chrg <= 2)
                     {

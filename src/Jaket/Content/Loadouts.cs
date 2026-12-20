@@ -102,15 +102,38 @@ public static class Loadouts
     /// <summary> Merges two loadouts with equipped option priority. </summary>
     public static ForcedLoadout Merge(ForcedLoadout a, ForcedLoadout b)
     {
-        static VariantOption  MergeOpt(VariantOption  a, VariantOption  b) => a == VariantOption.ForceOn || b == VariantOption.ForceOn
-            ? VariantOption.ForceOn
-            : VariantOption.ForceOff;
-        static VariantSetting MergeSet(VariantSetting a, VariantSetting b) => new()
+        if (a == null) return b;
+        if (b == null) return a;
+
+        static VariantOption MergeOpt(VariantOption x, VariantOption y)
         {
-            blueVariant    = MergeOpt(a.blueVariant   , b.blueVariant   ),
-            greenVariant   = MergeOpt(a.greenVariant  , b.greenVariant  ),
-            redVariant     = MergeOpt(a.redVariant    , b.redVariant    ),
-        };
+            if (x == VariantOption.ForceOn || y == VariantOption.ForceOn) return VariantOption.ForceOn;
+            if (x == VariantOption.IfEquipped || y == VariantOption.IfEquipped) return VariantOption.IfEquipped;
+            return VariantOption.ForceOff;
+        }
+        static VariantSetting MergeSet(VariantSetting x, VariantSetting y)
+        {
+            x ??= none;
+            y ??= none;
+            return new()
+            {
+                blueVariant  = MergeOpt(x.blueVariant,  y.blueVariant),
+                greenVariant = MergeOpt(x.greenVariant, y.greenVariant),
+                redVariant   = MergeOpt(x.redVariant,   y.redVariant),
+            };
+        }
+        static ArmVariantSetting MergeArm(ArmVariantSetting x, ArmVariantSetting y)
+        {
+            if (x == null && y == null) return new();
+            if (x == null) return y;
+            if (y == null) return x;
+            return new()
+            {
+                blueVariant  = MergeOpt(x.blueVariant,  y.blueVariant),
+                redVariant   = MergeOpt(x.redVariant,   y.redVariant),
+                greenVariant = MergeOpt(x.greenVariant, y.greenVariant),
+            };
+        }
         return new()
         {
             revolver       = MergeSet(a.revolver      , b.revolver      ),
@@ -121,7 +144,7 @@ public static class Loadouts
             altNailgun     = MergeSet(a.altNailgun    , b.altNailgun    ),
             railcannon     = MergeSet(a.railcannon    , b.railcannon    ),
             rocketLauncher = MergeSet(a.rocketLauncher, b.rocketLauncher),
-            arm = a.arm
+            arm            = MergeArm(a.arm           , b.arm           ),
         };
     }
 }

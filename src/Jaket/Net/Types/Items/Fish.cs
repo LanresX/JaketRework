@@ -27,21 +27,36 @@ public class Fish : Item
         agent.Get(out fish);
         agent.Rem<ExplosiveFish>(true);
 
-        FishManager.Instance.UnlockFish(fish.fishObject);
+        if (fish && fish.fishObject && FishManager.Instance)
+            FishManager.Instance.UnlockFish(fish.fishObject);
     }
 
     public override void Update(float delta)
     {
         base.Update(delta);
 
-        if (Type == EntityType.FishBomb && !itemId.pickedUp && !timer) timer = Component<ObjectActivator>(fish.gameObject, a =>
+        if (Type != EntityType.FishBomb || !itemId || !fish) return;
+
+        if (itemId.pickedUp || !IsOwner)
+        {
+            if (timer)
+            {
+                Dest(timer);
+                timer = null;
+                fish.transform.Find("Bomb Fish/Fire")?.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        if (!timer) timer = Component<ObjectActivator>(fish.gameObject, a =>
         {
             a.ActivateDelayed(3f);
             a.events = new() { onActivate = new() };
             a.events.onActivate.AddListener(() =>
             {
-                Killed(default, -1);
+                if (!IsOwner || Hidden || !fish) return;
                 var pos = fish.transform.position;
+                Kill();
                 GameAssets.Prefab("Attacks and Projectiles/Explosions/Explosion Harmless.prefab", p => Inst(p, pos));
             });
             fish.transform.Find("Bomb Fish/Fire")?.gameObject.SetActive(true);
@@ -65,11 +80,11 @@ public class Fish : Item
                     Bundle.Hud("fish.too-small");
                     return false;
                 }
-                bool valid = i is Fish f && f.fish.fishObject.canBeCooked;
+                bool valid = i is Fish f && f.fish && f.fish.fishObject && f.fish.fishObject.canBeCooked;
                 if (!valid) Bundle.Hud("fish.fail");
 
                 var result = Entities.Items.Make(valid ? EntityType.FishCooked : EntityType.FishBurnt, other.transform.position);
-                if (result.TryGetComponent(out Rigidbody rb))
+                if (result && result.TryGetComponent(out Rigidbody rb) && NewMovement.Instance)
                     rb.velocity = (NewMovement.Instance.transform.position - other.transform.position).normalized * 18f + Vector3.up * 10f;
 
                 i.Kill(2, w => { w.Bool(false); w.Bool(true); });
@@ -88,12 +103,12 @@ public class Fish : Item
         {
             if (agent.Patron is Item i && i.IsOwner && other.TryGetComponent(out Water w) && w.fishDB)
             {
-                if (___supportedWaters.Any(s => s == w.fishDB))
+                if (___supportedWaters != null && ___supportedWaters.Any(s => s == w.fishDB))
                 {
                     Bundle.Hud("bait.took");
 
                     w.attractFish = ___attractFish;
-                    Inst(___consumedPrefab, __instance.transform.position);
+                    if (___consumedPrefab) Inst(___consumedPrefab, __instance.transform.position);
 
                     i.Kill();
                 }

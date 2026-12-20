@@ -15,7 +15,11 @@ public static class ArmsPatch
     [HarmonyPostfix]
     static void Hook(bool ___forcingFistControl, Vector3 ___hookPoint, HookState ___state, EnemyIdentifier ___caughtEid, bool ___lightTarget)
     {
-        if (LobbyController.Offline) return;
+        if (LobbyController.Offline)
+        {
+            if (Networking.LocalPlayer != null) Networking.LocalPlayer.Hook = Vector3.zero;
+            return;
+        }
 
         Networking.LocalPlayer.Hook = ___forcingFistControl ? ___hookPoint : Vector3.zero;
 
@@ -29,10 +33,20 @@ public static class ArmsPatch
 
     static bool parried;
 
+    [HarmonyPatch(typeof(Punch), "PunchStart")]
+    [HarmonyPrefix]
+    static void ResetParry() => parried = false;
+
+    [HarmonyPatch(typeof(Punch), "OnDisable")]
+    [HarmonyPrefix]
+    static void ResetParryOnDisable() => parried = false;
+
     [HarmonyPatch(typeof(Punch), "ActiveEnd")]
     [HarmonyPrefix]
     static void Punch()
     {
+        bool wasParried = parried;
+        parried = false;
         if (LobbyController.Offline) return;
 
         Networking.Send(PacketType.Punch, 6, w =>
@@ -40,8 +54,7 @@ public static class ArmsPatch
             w.Id(AccId);
             w.Byte(0x00);
 
-            w.Bool(parried);
-            parried = false;
+            w.Bool(wasParried);
         });
     }
 

@@ -28,7 +28,7 @@ public class Gameflow
     public static bool Hammer { get; private set; }
 
     /// <summary> Whether respawn is locked due to gamemode logic. </summary>
-    public static bool LockRespawn => Mode.HPs() | Mode.NoRestarts() && health[(byte)Networking.LocalPlayer.Team] <= 0;
+    public static bool LockRespawn => (Mode.HPs() || Mode.NoRestarts()) && (byte)Networking.LocalPlayer.Team < health.Length && health[(byte)Networking.LocalPlayer.Team] <= 0;
 
     /// <summary> Number of health points given to each active team. </summary>
     private static int startHPs = 6;
@@ -36,23 +36,26 @@ public class Gameflow
     private static int[] health = new int[Teams.All.Length];
     /// <summary> Identifiers of weapons each team has been given. </summary>
     private static int[] weapon = new int[Teams.All.Length];
+    /// <summary> Currently active round countdown coroutine. </summary>
+    private static Coroutine countdownRoutine;
 
     #region general
 
     /// <summary> Subscribes to several events for proper work. </summary>
     public static void Load()
     {
-        Events.OnLobbyAction += () =>
+        static void Sync()
         {
             if (LobbyConfig.Mode != Mode.ToString().ToLower())
             {
                 Mode = Gamemodes.All.Find(m => m.ToString().ToLower() == LobbyConfig.Mode);
                 Active = false;
-                if (LobbyController.Online && LobbyController.IsOwner) LoadScn(Scene);
+                if (LobbyController.Online && LobbyController.IsOwner && Scene != "Main Menu") LoadScn(Scene);
             }
 
             if (LobbyController.Offline)
             {
+                StopCountdown();
                 UI.Spectator.Toggle();
                 UI.Chat.DisplayText(null, false);
                 Time.timeScale = 1f;
@@ -63,7 +66,9 @@ public class Gameflow
                 (Hammer = LobbyConfig.Hammer) ? Loadouts.Make(true, l => l.altShotgun.greenVariant = VariantOption.ForceOn) : null
             );
             Slowmo = LobbyConfig.Slowmo;
-        };
+        }
+        Events.OnLobbyEnter += Sync;
+        Events.OnLobbyAction += Sync;
         Events.OnLoad += Countdown;
         Events.EveryHalf += () =>
         {
@@ -73,9 +78,18 @@ public class Gameflow
         };
     }
 
+    private static void StopCountdown()
+    {
+        if (countdownRoutine != null && Plugin.Instance)
+            Plugin.Instance.StopCoroutine(countdownRoutine);
+        countdownRoutine = null;
+    }
+
     /// <summary> Counts a few seconds down before restarting the round. </summary>
     public static void Countdown()
     {
+        StopCountdown();
+
         if (Mode == Gamemode.Campaign || Mode == Gamemode.BossRush || Mode == Gamemode.Hardcore)
         {
             Restart();
@@ -83,16 +97,24 @@ public class Gameflow
         }
         else Active = false;
 
-        static IEnumerator Countdown(int seconds)
+        if (LobbyController.Offline || Scene == "Main Menu" || !Plugin.Instance) return;
+
+        static IEnumerator RunCountdown(int seconds)
         {
             while (seconds > 0)
             {
+                if (LobbyController.Offline || Scene == "Main Menu")
+                {
+                    countdownRoutine = null;
+                    yield break;
+                }
                 Bundle.Ext("game.countdown", $"{seconds--}");
                 yield return new WaitForSeconds(1);
             }
-            Restart();
+            countdownRoutine = null;
+            if (LobbyController.Online && Scene != "Main Menu") Restart();
         }
-        Plugin.Instance.StartCoroutine(Countdown(8));
+        countdownRoutine = Plugin.Instance.StartCoroutine(RunCountdown(8));
     }
 
     /// <summary> Restarts the round, doesn't do anything in campaign. </summary>
@@ -106,8 +128,8 @@ public class Gameflow
             health.Clear();
             Teams.All.Each
             (
-                t => Networking.LocalPlayer.Team == t || Networking.Entities.Count(e => e is RemotePlayer p && p.Team == t) > 0,
-                t => health[(byte)t] = startHPs
+                t => Networking.LocalPlayer.Team == t || Networking.Entities.Count(e => !e.Hidden && e is RemotePlayer p && p.Team == t) > 0,
+                t => { if ((byte)t < health.Length) health[(byte)t] = startHPs; }
             );
             if (health.Count(h => h != 0) <= 1)
             {
@@ -132,11 +154,12 @@ public class Gameflow
     {
         if (Mode.WTO())
         {
-            Teams.All.Each(t => weapon[(byte)t] = (int)data >> (byte)t * 5 & 0x1F);
+            Teams.All.Each(t => { if ((byte)t < weapon.Length) weapon[(byte)t] = (int)data >> (byte)t * 5 & 0x1F; });
 
-            Loadouts.Set(Loadouts.Make(false, (byte)weapon[(byte)Networking.LocalPlayer.Team]));
+            byte teamIdx = (byte)Networking.LocalPlayer.Team;
+            if (teamIdx < weapon.Length) Loadouts.Set(Loadouts.Make(false, (byte)weapon[teamIdx]));
 
-            nm.GetHealth(100, true);
+            if (nm) nm.GetHealth(100, true);
         }
     }
 
@@ -146,24 +169,32 @@ public class Gameflow
         if (Mode.HPs() || Mode.NoRestarts())
         {
             if (member.IsMe)
-                health[(byte)(Networking.LocalPlayer.Team)]--;
-            else
-                health[(byte)(Networking.Entities[member.GetAccId()] as RemotePlayer).Team]--;
+            {
+                byte teamIdx = (byte)Networking.LocalPlayer.Team;
+                if (teamIdx < health.Length && health[teamIdx] > 0) health[teamIdx]--;
+            }
+            else if (Networking.Entities[member.GetAccId()] is RemotePlayer rp)
+            {
+                byte teamIdx = (byte)rp.Team;
+                if (teamIdx < health.Length && health[teamIdx] > 0) health[teamIdx]--;
+            }
         }
-        if (Mode.HealOnKill())
+        if (Mode.HealOnKill() && nm)
         {
-            int fraction = LobbyController.Lobby?.MemberCount - 1 ?? 1;
+            int fraction = Mathf.Max(1, (LobbyController.Lobby?.MemberCount ?? 2) - 1);
             nm.ForceAddAntiHP(-100 / fraction);
             nm.GetHealth(100 / fraction, true);
         }
         if (Mode.WTO())
         {
             var team = Networking.GetTeam(member);
-            var dead = Networking.Entities.Count(e => e is RemotePlayer p && p.Team == team && p.Health > 0) == 0;
-            if (dead) Loadouts.Set(Loadouts.Merge
+            bool localAlive = nm && nm.hp > 0 && team == Networking.LocalPlayer.Team;
+            bool dead = !localAlive && Networking.Entities.Count(e => !e.Hidden && e is RemotePlayer p && p.Team == team && p.Health > 0) == 0;
+            byte teamIdx = (byte)team;
+            if (dead && teamIdx < weapon.Length) Loadouts.Set(Loadouts.Merge
             (
-                GunSetter.Instance.forcedLoadout,
-                Loadouts.Make(false, (byte)weapon[(byte)team])
+                GunSetter.Instance?.forcedLoadout,
+                Loadouts.Make(false, (byte)weapon[teamIdx])
             ));
         }
         // update the info label
@@ -183,11 +214,11 @@ public class Gameflow
     private static void UpdateHPs()
     {
         int[] alive = new int[8];
-        Networking.Entities.Player(p => p.Health > 0, p => alive[(byte)p.Team]++);
-        if (nm.hp > 0)
+        Networking.Entities.Player(p => p.Health > 0, p => { if ((byte)p.Team < alive.Length) alive[(byte)p.Team]++; });
+        if (nm && nm.hp > 0 && (byte)Networking.LocalPlayer.Team < alive.Length)
             alive[(byte)Networking.LocalPlayer.Team]++;
 
-        UI.Chat.DisplayText(string.Join("  ", Teams.All.Cast(t => health[(byte)t] > 0 || alive[(byte)t] > 0, t =>
+        UI.Chat.DisplayText(string.Join("  ", Teams.All.Cast(t => (byte)t < health.Length && (byte)t < alive.Length && (health[(byte)t] > 0 || alive[(byte)t] > 0), t =>
         {
             var common = ColorUtility.ToHtmlStringRGBA(       t.Color() );
             var dimmed = ColorUtility.ToHtmlStringRGBA(Darker(t.Color()));
@@ -203,10 +234,10 @@ public class Gameflow
             return string.Join("[8] []", display);
         })));
 
-        if (LobbyController.IsOwner && health.Count(h => h > 0) <= 1 && alive.Count(a => a > 0) <= 1)
+        if (LobbyController.IsOwner && health.Count(h => h > 0) <= 1 && alive.Count(a => a > 0) <= 1 && alive.Any(a => a > 0))
         {
-            var winner = Teams.All.Find(t => alive[(byte)t] > 0);
-            LobbyController.Lobby?.SendChatString("#/w" + (byte)winner);
+            var winner = Teams.All.Find(t => (byte)t < alive.Length && alive[(byte)t] > 0, () => Team.None);
+            if (winner != Team.None) LobbyController.Lobby?.SendChatString("#/w" + (byte)winner);
         }
     }
 
@@ -217,12 +248,15 @@ public class Gameflow
         var winner = Team.None;
         var single = true;
 
+        if (nm && nm.hp > 0)
+            winner = Networking.LocalPlayer.Team;
+
         Networking.Entities.Player(p => p.Health > 0, p =>
         {
             if (winner == Team.None) winner = p.Team;
             if (winner != p.Team   ) single = false ;
         });
-        if (single) LobbyController.Lobby?.SendChatString("#/w" + (byte)winner);
+        if (single && winner != Team.None) LobbyController.Lobby?.SendChatString("#/w" + (byte)winner);
     }
 
     #endregion

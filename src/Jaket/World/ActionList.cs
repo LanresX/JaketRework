@@ -38,7 +38,12 @@ public static class ActionList
     }
 
     /// <summary> Returns a dynamic action with the given identifier. </summary>
-    public static Action At(int id) => all[id].Valid && all[id].Dynamic ? all[id] : null;
+    public static Action At(int id)
+    {
+        if (all == null || (uint)id >= (uint)all.Length) return null;
+        var a = all[id];
+        return a != null && a.Valid && a.Dynamic ? a : null;
+    }
 
     /// <summary> Adds vanilla actions to the global list, and locks their index to prevent custom ones from interfering. </summary>
     public static void Load()

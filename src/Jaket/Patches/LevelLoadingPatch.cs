@@ -11,9 +11,10 @@ using static Jaket.UI.Lib.Pal;
 [HarmonyPatch]
 public class RankPatch
 {
-    [HarmonyPostfix]
-    [HarmonyPatch(typeof(GameStateManager), "CanSubmitScores", MethodType.Getter)]
-    static void ScoresSubmission(ref bool __result) => __result &= !Networking.WasMultiplayerUsed;
+    // GameStateManager.CanSubmitScores was removed in this ULTRAKILL build.
+    // [HarmonyPostfix]
+    // [HarmonyPatch(typeof(GameStateManager), "CanSubmitScores", MethodType.Getter)]
+    // static void ScoresSubmission(ref bool __result) => __result &= !Networking.WasMultiplayerUsed;
 
     [HarmonyPostfix]
     [HarmonyPatch(typeof(FinalRank), nameof(FinalRank.SetInfo))]

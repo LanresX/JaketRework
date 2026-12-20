@@ -40,7 +40,13 @@ public static class Entities
     }
 
     /// <summary> Instantiates a new entity with the given identifier. </summary>
-    public static Entity Supply(uint id, EntityType type) => Vendor.Suppliers[(int)type](id, type);
+    public static Entity Supply(uint id, EntityType type)
+    {
+        int index = (int)type;
+        if (index < 0 || index >= Vendor.Suppliers.Length) return null;
+        var supplier = Vendor.Suppliers[index];
+        return supplier == null ? null : supplier(id, type);
+    }
 
     /// <summary> Instantiates a new entity and generates an identifier for it. </summary>
     public static Entity Supply(EntityType type)

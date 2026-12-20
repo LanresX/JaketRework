@@ -29,7 +29,7 @@ public class Cannon : OwnableEntity
         WriteOwner(ref w);
 
         if (IsOwner)
-            w.Vector(agent.Position);
+            w.Vector(agent ? agent.Position : Vector3.zero);
         else
             w.Floats(x, y, z);
     }
@@ -44,7 +44,11 @@ public class Cannon : OwnableEntity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -59,15 +63,16 @@ public class Cannon : OwnableEntity
         {
             player = Owner;
 
-            if (!IsOwner) rb.isKinematic = false;
-            rs.Each(r =>
+            if (rb) rb.isKinematic = !IsOwner;
+            rs?.Each(r =>
             {
+                if (!r) return;
                 if (r is TrailRenderer t)
                     t.startColor = team.Color() with { a = .4f };
-                if (r is MeshRenderer m)
-                    m.material.color = team.Color() * 100f;
+                else if (r is MeshRenderer m)
+                    m.Properties(b => b.SetColor("_Color", team.Color() * 100f), true);
                 else
-                    r.material.color = team.Color();
+                    r.Properties(b => b.SetColor("_Color", team.Color()), true);
             });
         };
 
@@ -78,7 +83,7 @@ public class Cannon : OwnableEntity
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(x.Get(delta), y.Get(delta), z.Get(delta));
     }
@@ -87,10 +92,12 @@ public class Cannon : OwnableEntity
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
-        ball.Break();
+        if (ball) ball.Break();
+        else if (agent) Dest(agent.gameObject);
 
-        if (left >= 1 && r.Bool())
+        if (left >= 1 && r.Bool() && agent)
         {
             var pos = agent.Position;
             GameAssets.Prefab("Attacks and Projectiles/Explosions/Explosion Big.prefab", p => Inst(p, pos));
@@ -128,7 +135,8 @@ public class Cannon : OwnableEntity
     {
         if (__instance.TryGetComponent(out Agent a) && a.Patron is Cannon c)
         {
-            c.Kill(1, w => w.Bool(true));
+            if (c.Hidden) return true;
+            if (c.IsOwner) c.Kill(1, w => w.Bool(true));
             return false;
         }
         else return true;
@@ -152,9 +160,9 @@ public class Cannon : OwnableEntity
     [HarmonyPrefix]
     static bool Damage(Cannonball __instance, Collider other, Rigidbody ___rb) => Entities.Damage.Deal<Cannon>(__instance, (eid, tid, ally, _) =>
     {
-        if (ally || __instance.hitEnemies.Contains(eid)) return false;
+        if (ally || (__instance.hitEnemies?.Contains(eid) ?? false)) return false;
 
-        float damage = __instance.forceMaxSpeed ? __instance.damage : Mathf.Min(__instance.damage, ___rb.velocity.magnitude * .15f);
+        float damage = __instance.forceMaxSpeed ? __instance.damage : Mathf.Min(__instance.damage, (___rb ? ___rb.velocity.magnitude : 0f) * .15f);
 
         Entities.Damage.Deal(tid, damage);
         return true;

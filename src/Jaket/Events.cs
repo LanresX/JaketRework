@@ -3,6 +3,7 @@ namespace Jaket;
 using Steamworks;
 using Steamworks.Data;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -44,8 +45,8 @@ public class Events : MonoBehaviour
 
     #endregion
 
-    /// <summary> List of tasks that will be completed on the next frame. </summary>
-    public static Queue<Runnable> Tasks = new();
+    /// <summary> Thread-safe queue of tasks that will be completed on the next frame. </summary>
+    public static ConcurrentQueue<Runnable> Tasks = new();
     /// <summary> Events that are fired every subtick, half a second and dozen of seconds. </summary>
     public static SafeEvent EveryTick = new("tick"), EveryHalf = new("half"), EveryDozen = new("dozen");
 
@@ -61,7 +62,11 @@ public class Events : MonoBehaviour
         };
 
         SteamMatchmaking.OnLobbyDataChanged += lobby => OnLobbyAction.Fire();
-        SteamMatchmaking.OnLobbyEntered += lobby => OnLobbyEnter.Fire();
+        SteamMatchmaking.OnLobbyEntered += lobby =>
+        {
+            LobbyController.OnEntered(lobby);
+            OnLobbyEnter.Fire();
+        };
 
         SteamFriends.OnGameLobbyJoinRequested += (lobby, id) => OnLobbyInvite.Fire(lobby);
 
@@ -73,8 +78,8 @@ public class Events : MonoBehaviour
         OnLobbyAction += () =>
         {
             // update the discord & steam activity so everyone can know I've been working hard
-            DiscordController.Instance.FetchSceneActivity(Scene);
-            SteamController.Instance.FetchSceneActivity(Scene);
+            DiscordController.Instance?.FetchSceneActivity(Scene);
+            SteamController.Instance?.FetchSceneActivity(Scene);
 
             // enable the ability of the game to run in the background, because multiplayer requires it
             Application.runInBackground = LobbyController.Online;
@@ -106,7 +111,11 @@ public class Events : MonoBehaviour
     private void LateUpdate()
     {
         int amount = Tasks.Count;
-        for (int i = 0; i < amount; i++) Tasks.Dequeue()?.Invoke();
+        for (int i = 0; i < amount && Tasks.TryDequeue(out var task); i++)
+        {
+            try { task?.Invoke(); }
+            catch (Exception ex) { Log.Error("[EVNT] Caught an exception in a posted task", ex); }
+        }
     }
 
     /// <summary> Safe event that will output all exceptions to the console and guarantee the execution of each listener, regardless of errors. </summary>
@@ -120,10 +129,11 @@ public class Events : MonoBehaviour
         /// <summary> Fires the event, ensuring that all listeners will be executed regardless of exceptions. </summary>
         public void Fire(T t)
         {
-            int amount = listeners.Count;
-            for (int i = 0; i < amount; i++)
+            Cons<T>[] snapshot;
+            lock (listeners) snapshot = listeners.ToArray();
+            for (int i = 0; i < snapshot.Length; i++)
             {
-                try { listeners[i](t); }
+                try { snapshot[i](t); }
                 catch (Exception ex) { Log.Error($"[EVNT] Caught an exception in the {Name} event", ex); }
             }
         }
@@ -133,16 +143,48 @@ public class Events : MonoBehaviour
 
         public SafeEvent(string name) => Name = name;
 
-        public static SafeEvent<T> operator +(SafeEvent<T> e, Cons<T> listener) { e.listeners.Add(listener); return e; }
-        public static SafeEvent<T> operator -(SafeEvent<T> e, Cons<T> listener) { e.listeners.Remove(listener); return e; }
+        public static SafeEvent<T> operator +(SafeEvent<T> e, Cons<T> listener)
+        {
+            lock (e.listeners) e.listeners.Add(listener);
+            return e;
+        }
+        public static SafeEvent<T> operator -(SafeEvent<T> e, Cons<T> listener)
+        {
+            lock (e.listeners) e.listeners.Remove(listener);
+            return e;
+        }
     }
 
     /// <summary> Safe event that will output all exceptions to the console and guarantee the execution of each listener, regardless of errors. </summary>
     public class SafeEvent : SafeEvent<object>
     {
+        private readonly Dictionary<Runnable, Stack<Cons<object>>> wrappers = new();
+
         public SafeEvent(string name) : base(name) { }
 
-        public static SafeEvent operator +(SafeEvent e, Runnable listener) { _ = e + (_ => listener()); return e; }
-        public static SafeEvent operator -(SafeEvent e, Runnable listener) { _ = e - (_ => listener()); return e; }
+        public static SafeEvent operator +(SafeEvent e, Runnable listener)
+        {
+            Cons<object> wrapper = _ => listener();
+            lock (e.listeners)
+            {
+                if (!e.wrappers.TryGetValue(listener, out var stack))
+                    e.wrappers[listener] = stack = new();
+                stack.Push(wrapper);
+                e.listeners.Add(wrapper);
+            }
+            return e;
+        }
+        public static SafeEvent operator -(SafeEvent e, Runnable listener)
+        {
+            lock (e.listeners)
+            {
+                if (e.wrappers.TryGetValue(listener, out var stack) && stack.Count > 0)
+                {
+                    e.listeners.Remove(stack.Pop());
+                    if (stack.Count == 0) e.wrappers.Remove(listener);
+                }
+            }
+            return e;
+        }
     }
 }

@@ -56,6 +56,7 @@ public class EmoteWheel : Fragment
 
         Component<Bar>(Content.gameObject, b => b.Update(() =>
         {
+            if (InputManager.Instance == null) return;
             // some code from the weapon wheel that I don't understand
             direction = Vector2.ClampMagnitude(direction + InputManager.Instance.InputSource.WheelLook.ReadValue<Vector2>() / 12f, 1f);
             float num = Mathf.Repeat(Mathf.Atan2(direction.x, direction.y) * Mathf.Rad2Deg + 90f, 360f);
@@ -77,7 +78,7 @@ public class EmoteWheel : Fragment
                 lastSelected = selected;
 
                 holdTime = 0f;
-                Inst(WeaponWheel.Instance.clickSound);
+                if (WeaponWheel.Instance && WeaponWheel.Instance.clickSound) Inst(WeaponWheel.Instance.clickSound);
             }
             if (holdTime >= .4f && selected == 4)
             {
@@ -89,14 +90,19 @@ public class EmoteWheel : Fragment
         }));
     }
 
-    public override void Rebuild() => Events.Post(() => ModAssets.EmoteIcons.All(t => t != null) && ModAssets.EmoteGlows.All(t => t != null), () =>
+    public override void Rebuild()
     {
-        for (int i = 0; i < 6; i++)
+        float deadline = Time.realtimeSinceStartup + 30f;
+        Events.Post(() => (ModAssets.EmoteIcons.All(t => t != null) && ModAssets.EmoteGlows.All(t => t != null)) || Time.realtimeSinceStartup >= deadline, () =>
         {
-            segments[i].icon.sprite     = ModAssets.EmoteIcons[second ? i + 6 : i];
-            segments[i].iconGlow.sprite = ModAssets.EmoteGlows[second ? i + 6 : i];
-        }
-    });
+            if (!ModAssets.EmoteIcons.All(t => t != null) || !ModAssets.EmoteGlows.All(t => t != null)) return;
+            for (int i = 0; i < 6; i++)
+            {
+                segments[i].icon.sprite     = ModAssets.EmoteIcons[second ? i + 6 : i];
+                segments[i].iconGlow.sprite = ModAssets.EmoteGlows[second ? i + 6 : i];
+            }
+        });
+    }
 
     /// <summary> Shows the wheel and resets the selected segment. </summary>
     public void Show()
@@ -117,9 +123,16 @@ public class EmoteWheel : Fragment
         Content.gameObject.SetActive(Shown = false);
         UI.Hide(UI.MidlGroup, this, null);
 
-        // randomize RPS index if the corresponding emote is selected
-        if (selected == 3) Emotes.Rps = (byte)Random.Range(0, 3);
-        // play emote if the selected segment is not a page transition
-        if (selected != 4) Emotes.Instance.Play((byte)(second ? selected + 6 : selected));
+        if (selected == -1)
+        {
+            Emotes.Instance?.Play(0xFF);
+        }
+        else
+        {
+            // randomize RPS index if the corresponding emote is selected
+            if (selected == 3) Emotes.Rps = (byte)Random.Range(0, 3);
+            // play emote if the selected segment is not a page transition
+            if (selected != 4) Emotes.Instance?.Play((byte)(second ? selected + 6 : selected));
+        }
     }
 }

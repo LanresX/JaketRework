@@ -28,7 +28,7 @@ public class Sawblade : OwnableEntity
         WriteOwner(ref w);
 
         if (IsOwner)
-            w.Vector(agent.Position);
+            w.Vector(agent ? agent.Position : Vector3.zero);
         else
             w.Floats(x, y, z);
     }
@@ -43,7 +43,11 @@ public class Sawblade : OwnableEntity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -57,13 +61,14 @@ public class Sawblade : OwnableEntity
         {
             player = Owner;
 
-            rb.isKinematic = !IsOwner;
-            rs.Each(r =>
+            if (rb) rb.isKinematic = !IsOwner;
+            rs?.Each(r =>
             {
+                if (!r) return;
                 if (r is TrailRenderer t)
                     t.startColor = team.Color() with { a = .4f };
                 else
-                    r.material.color = team.Color();
+                    r.Properties(b => b.SetColor("_Color", team.Color()), true);
             });
         };
 
@@ -74,15 +79,15 @@ public class Sawblade : OwnableEntity
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(x.Get(delta), y.Get(delta), z.Get(delta));
-        nail.punchable = true;
+        if (nail) nail.punchable = true;
 
-        if (nail.punched)
+        if (nail && nail.punched)
         {
             TakeOwnage();
-            rb.velocity = (Punch.GetParryLookTarget() - agent.Position).normalized * 200f;
+            if (IsOwner && rb) rb.velocity = (Punch.GetParryLookTarget() - agent.Position).normalized * 200f;
         }
     }
 
@@ -90,8 +95,10 @@ public class Sawblade : OwnableEntity
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
-        nail.SawBreak();
+        if (nail) nail.SawBreak();
+        else if (agent) Dest(agent.gameObject);
     }
 
     #endregion
@@ -125,6 +132,7 @@ public class Sawblade : OwnableEntity
     {
         if (__instance.TryGetComponent(out Agent a) && a.Patron is Sawblade s)
         {
+            if (s.Hidden) return true;
             if (s.IsOwner) s.Kill();
             return false;
         }

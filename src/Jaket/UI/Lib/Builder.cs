@@ -44,7 +44,7 @@ public static class Builder
     public static Text Text(Transform rect, string text, int size, Color color, TextAnchor align, bool alignByGeometry = true) =>
         Component<Text>(rect.gameObject, t =>
         {
-            t.text = text == string.Empty || text[0] != '#' ? text : Bundle.Get(text[1..]);
+            t.text = string.IsNullOrEmpty(text) || text[0] != '#' ? text : Bundle.Get(text[1..]);
             t.font = ModAssets.DefFont;
             t.fontSize = size;
             t.color = color;
@@ -117,7 +117,7 @@ public static class Builder
         {
             b.targetGraphic = Image(rect, sprite, color, ImageType.Sliced);
             b.colors = Colors;
-            b.onClick.AddListener(callback.Invoke);
+            b.onClick.AddListener(() => callback?.Invoke());
         });
 
     /// <summary> Creates a button with the given sprite, color, text, size, alignment and callback. </summary>
@@ -126,7 +126,7 @@ public static class Builder
         {
             b.targetGraphic = Image(rect, sprite, color, ImageType.Sliced);
             b.colors = Colors;
-            b.onClick.AddListener(callback.Invoke);
+            b.onClick.AddListener(() => callback?.Invoke());
 
             Text(Rect("Text", rect, Lib.Rect.Fill), text, size, sprite == Tex.Fill ? white : color, align);
         });
@@ -137,7 +137,7 @@ public static class Builder
         {
             b.targetGraphic = Image(rect, sprite, color, ImageType.Sliced);
             b.colors = Colors;
-            b.onClick.AddListener(callback.Invoke);
+            b.onClick.AddListener(() => callback?.Invoke());
 
             Image(Rect("Icon", rect, new(size, size)), icon, sprite == Tex.Fill ? white : color, ImageType.Simple);
         });
@@ -161,7 +161,7 @@ public static class Builder
             t.targetGraphic = checkmrk;
             t.colors = GetColor(false);
             t.onValueChanged.AddListener(value => t.colors = GetColor(value));
-            t.onValueChanged.AddListener(callback.Invoke);
+            t.onValueChanged.AddListener(value => callback?.Invoke(value));
 
             Text(rect, text, size, color, TextAnchor.MiddleLeft);
         });
@@ -191,7 +191,7 @@ public static class Builder
             s.wholeNumbers = true;
             s.minValue = min;
             s.maxValue = max;
-            s.onValueChanged.AddListener(_ => callback((int)_));
+            s.onValueChanged.AddListener(_ => callback?.Invoke((int)_));
 
             Image(rect, Tex.Large, color, ImageType.Sliced);
         });
@@ -236,7 +236,7 @@ public static class Builder
             f.targetGraphic = Image(rect, sprite, color, ImageType.Sliced);
             f.textComponent = Text(Rect("Textfield", rect, Lib.Rect.Fill with { Width = -16f, Y = 3f }), "", size, white, TextAnchor.MiddleLeft, false);
             f.placeholder = Text(Rect("Placeholder", rect, Lib.Rect.Fill with { Width = -16f, Y = 3f }), ph, size, light, TextAnchor.MiddleLeft, false);
-            f.onEndEdit.AddListener(callback.Invoke);
+            f.onEndEdit.AddListener(value => callback?.Invoke(value));
         });
 
     #endregion

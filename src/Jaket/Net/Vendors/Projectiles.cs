@@ -28,24 +28,27 @@ public class Projectiles : Vendor
         for (EntityType i = EntityType.Cannonball;     i <= EntityType.Cannonball;     i++) Vendor.Suppliers[(byte)i] = (id, type) => new Cannon     (id, type);
     }
 
-    public EntityType Type(GameObject obj) => Vendor.Find
-    (
-        EntityType.Core,
-        EntityType.Cannonball,
-        p => p.name.Length == obj?.name.Length - 7 && (obj?.name.Contains(p.name) ?? false)
-    );
+    public EntityType Type(GameObject obj)
+    {
+        if (!obj) return EntityType.None;
+        return Vendor.Find
+        (
+            EntityType.Core,
+            EntityType.Cannonball,
+            p => p && p.name.Length == obj.name.Length - 7 && obj.name.Contains(p.name)
+        );
+    }
 
     public GameObject Make(EntityType type, Vector3 position = default, Transform parent = null)
     {
         if (!type.IsProjectile()) return null;
-
-        var obj = Inst(Vendor.Prefabs[(byte)type], position);
-
-        return obj;
+        var prefab = Vendor.Prefabs[(byte)type];
+        return prefab ? Inst(prefab, position) : null;
     }
 
     public void Sync(GameObject obj, params bool[] args)
     {
+        if (!obj) return;
         var type = Type(obj);
         if (type == EntityType.None || obj.GetComponent<Entity.Agent>()) return;
 

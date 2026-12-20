@@ -30,8 +30,8 @@ public class Screwdriver : OwnableEntity
 
         if (IsOwner)
         {
-            w.Vector(agent.Position);
-            w.Vector(agent.Rotation);
+            w.Vector(agent ? agent.Position : Vector3.zero);
+            w.Vector(agent ? agent.Rotation : Vector3.zero);
 
             w.Id(target);
         }
@@ -52,18 +52,22 @@ public class Screwdriver : OwnableEntity
         r.Floats(ref rotX, ref rotY, ref rotZ);
 
         var id = r.Id();
-        if (id != target && harp)
+        if (id != target)
         {
-            if (target.Value is Screwable o) o?.Update(harp, target);
+            if (harp && target.Value is Screwable o) o.Update(harp, id);
             target = id;
-            if (target.Value is Screwable n) n?.Update(harp, target);
+            if (harp && target.Value is Screwable n) n.Update(harp, id);
         }
     }
 
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(posX.Init, posY.Init, posZ.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(posX.Init, posY.Init, posZ.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -78,23 +82,24 @@ public class Screwdriver : OwnableEntity
         {
             player = Owner;
 
-            rb.isKinematic = !IsOwner;
-            rs.Each(r =>
+            if (rb) rb.isKinematic = !IsOwner;
+            rs?.Each(r =>
             {
+                if (!r) return;
                 if (r is TrailRenderer t)
                     t.startColor = team.Color() with { a = .4f };
                 else
-                    r.material.color = team.Color() * 8f;
+                    r.Properties(b => b.SetColor("_Color", team.Color() * 8f), true);
             });
 
-            if (!IsOwner)
+            if (!IsOwner && harp)
             {
                 harp.CancelInvoke();
                 Set("stopped",  harp, false);
                 Set("drilling", harp, false);
             }
 
-            Set("aud", harp, source);
+            if (harp) Set("aud", harp, source);
         };
 
         Locked = false;
@@ -104,19 +109,22 @@ public class Screwdriver : OwnableEntity
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(posX.Get(delta),      posY.Get(delta),      posZ.Get(delta)     );
         agent.Rotation = new(rotX.GetAngle(delta), rotY.GetAngle(delta), rotZ.GetAngle(delta));
 
-        rs.Each(r => { if (r is TrailRenderer t) t.emitting = target == 0u; });
+        rs?.Each(r => { if (r is TrailRenderer t) t.emitting = target == 0u; });
     }
 
     public override void Damage(Reader r) { }
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
+        if (harp && target.Value is Screwable o) o.Update(harp, 0u);
+        target = 0u;
         if (agent) Dest(agent.gameObject);
     }
 
@@ -134,31 +142,42 @@ public class Screwdriver : OwnableEntity
     [HarmonyPrefix]
     static void Death(Harpoon __instance)
     {
-        if (__instance.TryGetComponent(out Agent a) && a.Patron is Screwdriver s && !s.Hidden) s.Kill();
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Screwdriver s && s.IsOwner && !s.Hidden && !Networking.Loading) s.Kill();
     }
 
     [HarmonyPatch(typeof(Harpoon), nameof(Harpoon.Punched))]
     [HarmonyPrefix]
     static void Parry(Harpoon __instance)
     {
-        if (__instance.TryGetComponent(out Agent a) && a.Patron is Screwdriver s) { s.TakeOwnage(); s.target = 0u; }
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Screwdriver s)
+        {
+            s.TakeOwnage();
+            if (s.IsOwner) s.target = 0u;
+        }
     }
 
     [HarmonyPatch(typeof(Punch), "ActiveEnd")]
     [HarmonyPrefix]
     static void Punch() => Networking.Entities.Alive<Screwdriver>(s => s.target == AccId, s =>
     {
-        s.harp.transform.forward  = CameraController.Instance.transform.forward;
-        s.harp.transform.position = CameraController.Instance.GetDefaultPos();
+        var cam = CameraController.Instance;
+        if (!s.harp || !cam) return;
+
+        s.TakeOwnage();
+        if (!s.IsOwner) return;
+
+        s.target = 0u;
+        s.harp.transform.forward  = cam.transform.forward;
+        s.harp.transform.position = cam.GetDefaultPos();
         s.harp.Punched();
-        TimeController.Instance.ParryFlash();
+        TimeController.Instance?.ParryFlash();
     });
 
     [HarmonyPatch(typeof(Harpoon), "OnTriggerEnter")]
     [HarmonyPrefix]
     static bool Damage(Harpoon __instance, Collider other, float ___damageLeft) => Entities.Damage.Deal<Screwdriver>(__instance, (eid, tid, ally, screwdriver) =>
     {
-        if (ally || eid.drillers.Contains(__instance)) return false;
+        if (ally || (eid.drillers?.Contains(__instance) ?? false)) return false;
 
         screwdriver.target = tid;
 

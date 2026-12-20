@@ -51,14 +51,44 @@ public static class ModAssets
     public static Shader Additv;
 
     /// <summary> Loads the asset bundle and its content required by the project. </summary>
-    public static void Load()
+    public static bool Load()
     {
-        var bundle = AssetBundle.LoadFromFile(Files.Join(Files.Root, "assets.bundle"));
+        var bundlePath = Files.Join(Files.Root, "assets.bundle");
+        var bundle = AssetBundle.LoadFromFile(bundlePath);
+        if (bundle == null)
+        {
+            Log.Error($"[ASST] Couldn't load assets.bundle from '{bundlePath}'. Ensure assets.bundle and bundles/ are placed next to JaketRework.dll.");
+            return false;
+        }
+
+        int pending = 0;
+        bool submittedAll = false;
+        void MaybeUnload()
+        {
+            if (submittedAll && pending == 0) bundle.Unload(false);
+        }
 
         void Load<T>(string name, Cons<T> cons) where T : Object
         {
+            pending++;
             var r = bundle.LoadAssetAsync<T>(name);
-            r.completed += _ => cons(r.asset as T);
+            r.completed += _ =>
+            {
+                try
+                {
+                    if (r.asset is T asset) cons(asset);
+                    else Log.Warning($"[ASST] Missing or mismatched asset '{name}' in assets.bundle");
+                }
+                catch (System.Exception ex)
+                {
+                    Log.Error($"[ASST] Failed while handling loaded asset '{name}'", ex);
+                }
+                finally
+                {
+                    pending--;
+                    MaybeUnload();
+                }
+            };
         }
 
         void LoadAll<T>(Func<int, string> name, T[] array) where T : Object
@@ -116,7 +146,10 @@ public static class ModAssets
         });
         Load<AudioMixer>("sam-audio", m => Events.Post(() =>
         {
-            Networking.LocalPlayer.Voice.outputAudioMixerGroup = (Mixer = m).FindMatchingGroups("master")[0];
+            Mixer = m;
+            var groups = m.FindMatchingGroups("master");
+            if (groups != null && groups.Length > 0 && Networking.LocalPlayer?.Voice != null)
+                Networking.LocalPlayer.Voice.outputAudioMixerGroup = groups[0];
             Settings.Load();
         }));
 
@@ -128,23 +161,34 @@ public static class ModAssets
         LoadAll(i => "shop-"  + i,           ShopIcons  = new Sprite[12]);
         LoadAll(i => "card-"  + i,           CardIcons  = new Sprite[09]);
 
-        Load<TextAsset>("V3-bestiary-entry", t => BestiaryEntry.Load(t.text, 15));
+        Load<TextAsset>("V3-bestiary-entry", t => { if (t.text != null) BestiaryEntry.Load(t.text, 15); });
         Load<TextAsset>("shop-entries",      t =>
         {
+            if (t.text == null) return;
             Shop.Load(t.text);
             Shop.LoadPurchases();
         });
 
         DefFont = bundle.LoadAsset<Font>("font.ttf");
-        TmpFont = FontAsset.CreateFontAsset(DefFont);
+        if (DefFont != null) TmpFont = FontAsset.CreateFontAsset(DefFont);
+        else Log.Warning("[ASST] Missing font.ttf in assets.bundle");
 
         GameAssets.Shader("MasterShader/ULTRAKILL-Standard.shader",       s => Master = s);
         GameAssets.Shader("Transparent/ULTRAKILL-simple-additive.shader", s => Additv = s);
+
+        submittedAll = true;
+        MaybeUnload();
+        return true;
     }
 
     /// <summary> Creates a new player doll from the prefab. </summary>
     public static GameObject CreateDoll(Vector3 position)
     {
+        if (!Doll)
+        {
+            Log.Warning("[ASST] Cannot create player doll: prefab is not loaded");
+            return null;
+        }
         var obj = Inst(Doll, position);
         var enemyId = obj.AddComponent<EnemyIdentifier>();
         var machine = obj.AddComponent<Machine>();
@@ -162,6 +206,7 @@ public static class ModAssets
         machine.hurtSounds      = [];
 
         // make body parts of the doll hittable and resolve the mismatch of their tags
+        if (obj.transform.childCount > 0)
         obj.transform.GetChild(0).GetComponentsInChildren<Rigidbody>().Each(rb =>
         {
             rb.gameObject.AddComponent<EnemyIdentifierIdentifier>();
@@ -189,32 +234,58 @@ public static class ModAssets
     }
 
     /// <summary> Changes the colors of materials and their shaders to match the style of the game. </summary>
-    public static void UpdtMaterials(GameObject prefab, Color? color = null) => Events.Post(() => Master != null && Additv != null, () =>
+    public static void UpdtMaterials(GameObject prefab, Color? color = null)
     {
-        prefab.GetComponentsInChildren<Renderer>(true).Each(r =>
+        if (prefab == null) return;
+        float deadline = Time.realtimeSinceStartup + 30f;
+        Events.Post(() => (Master != null && Additv != null) || Time.realtimeSinceStartup >= deadline, () =>
         {
-            if (r is TrailRenderer) r.material.shader = Additv;
-            else r.materials.Each(m =>
+            if (Master == null || Additv == null || prefab == null)
             {
-                m.color = color ?? Color.white;
-                m.shader = Master;
+                Log.Warning($"[ASST] Timed out waiting for shaders to update materials on '{prefab?.name}'");
+                return;
+            }
+            prefab.GetComponentsInChildren<Renderer>(true).Each(r =>
+            {
+                if (r is TrailRenderer)
+                {
+                    if (r.sharedMaterial != null) r.sharedMaterial.shader = Additv;
+                }
+                else r.sharedMaterials.Each(m =>
+                {
+                    if (m == null) return;
+                    m.color = color ?? Color.white;
+                    m.shader = Master;
+                });
             });
         });
-    });
+    }
 
     /// <summary> Changes the textures of materials and saves the prefab for the given entity type. </summary>
-    public static void UpdtMaterials(Texture texture, bool V2orV3) => Events.Post(() => Entities.Vendor.Prefabs[(byte)EntityType.V1] != null, () =>
+    public static void UpdtMaterials(Texture texture, bool V2orV3)
     {
-        ref GameObject prefab = ref (V2orV3 ? ref V2 : ref V3);
+        if (texture == null) return;
+        float deadline = Time.realtimeSinceStartup + 30f;
+        Events.Post(() => Entities.Vendor.Prefabs[(byte)EntityType.V1] != null || Time.realtimeSinceStartup >= deadline, () =>
+        {
+            if (Entities.Vendor.Prefabs[(byte)EntityType.V1] == null)
+            {
+                Log.Warning($"[ASST] Timed out waiting for V1 prefab to build {(V2orV3 ? "V2" : "V3")} plushie");
+                return;
+            }
+            ref GameObject prefab = ref (V2orV3 ? ref V2 : ref V3);
 
-        Keep(prefab = Entities.Items.Make(EntityType.V1));
+            Keep(prefab = Entities.Items.Make(EntityType.V1));
 
-        prefab.name = $"DevPlushie ({(V2orV3 ? "V2" : "V3")})";
-        prefab.GetComponentInChildren<Renderer>().material.mainTexture = texture;
-        prefab.GetComponent<Rigidbody>().isKinematic = true;
+            prefab.name = $"DevPlushie ({(V2orV3 ? "V2" : "V3")})";
+            var renderer = prefab.GetComponentInChildren<Renderer>();
+            if (renderer != null && renderer.material != null) renderer.material.mainTexture = texture;
+            var rb = prefab.GetComponent<Rigidbody>();
+            if (rb != null) rb.isKinematic = true;
 
-        prefab.transform.position = Vector3.down * 4242f;
-    });
+            prefab.transform.position = Vector3.down * 4242f;
+        });
+    }
 
     #endregion
 }

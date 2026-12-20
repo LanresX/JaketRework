@@ -19,9 +19,15 @@ public class Votes
     {
         Events.OnLoad += () =>
         {
+            Ids2Votes.Clear();
             if (LobbyController.Online) Init();
         };
-        Events.OnLobbyEnter += Init;
+        Events.OnLobbyEnter += () =>
+        {
+            Ids2Votes.Clear();
+            Init();
+        };
+        Events.OnMainMenuLoad += () => Ids2Votes.Clear();
     }
 
     /// <summary> Initializes the vote system. </summary>
@@ -86,13 +92,17 @@ public class Votes
     /// <summary> Changes the name of the character to Vermicelli. </summary>
     public static void Name(Text dialog, ref string name)
     {
-        dialog.text = dialog.text.Replace("Mirage", "Vermicelli");
+        if (!dialog) return;
+        if (dialog.text != null) dialog.text = dialog.text.Replace("Mirage", "Vermicelli");
 
-        var tex = dialog.font.material.mainTexture; // aspect ratio of the font texture must always be 1
-        if (tex.width != tex.height) dialog.font.RequestCharactersInTexture("I love you", 512);
+        var font = dialog.font;
+        if (!font || !font.material || !font.material.mainTexture || name == null) return;
 
-        dialog.font.RequestCharactersInTexture("3", 22);
-        dialog.font.GetCharacterInfo('3', out var info, 22);
+        var tex = font.material.mainTexture; // aspect ratio of the font texture must always be 1
+        if (tex.width != tex.height) font.RequestCharactersInTexture("I love you", 512);
+
+        font.RequestCharactersInTexture("3", 22);
+        if (!font.GetCharacterInfo('3', out var info, 22)) return;
 
         name = name.Replace("MIRAGE:", $"V <quad size=18 x={info.uvBottomLeft.x:0.0000} y={info.uvBottomLeft.y:0.0000} width={info.uvTopRight.x - info.uvBottomLeft.x:0.0000} height={info.uvTopRight.y - info.uvBottomLeft.y:0.0000}> RMICELLI:".Replace(',', '.'));
     }

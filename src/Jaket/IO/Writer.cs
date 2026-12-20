@@ -1,5 +1,6 @@
 namespace Jaket.IO;
 
+using System;
 using System.Text;
 using UnityEngine;
 
@@ -79,8 +80,17 @@ public unsafe struct Writer
     public void String(string value)
     {
         var bytes = Encoding.ASCII.GetBytes(value ?? "");
-        Byte((byte)bytes.Length);
-        Bytes(bytes);
+        int len = Math.Min(bytes.Length, byte.MaxValue);
+        Byte((byte)len);
+        Bytes(bytes, 0, len);
+    }
+
+    public void LongString(string value)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value ?? "");
+        int len = Math.Min(bytes.Length, ushort.MaxValue);
+        *(ushort*)Inc(2) = (ushort)len;
+        Bytes(bytes, 0, len);
     }
 
     public void Vector(Vector3 value)
@@ -103,7 +113,12 @@ public unsafe struct Writer
         if (weapon == 0xFF) weapon = 0b111111;
         if (emote  == 0xFF) emote  = 0b1111;
 
-        *(short*)Inc(2) = (short)((weapon << 10) | (((byte)team) << 7) | (emote << 3) | (rps << 1) | (typing ? 1 : 0));
+        int w = weapon & 0b111111;
+        int t = (byte)team & 0b111;
+        int e = emote & 0b1111;
+        int rp = rps & 0b11;
+
+        *(short*)Inc(2) = (short)((w << 10) | (t << 7) | (e << 3) | (rp << 1) | (typing ? 1 : 0));
     }
 
     #endregion

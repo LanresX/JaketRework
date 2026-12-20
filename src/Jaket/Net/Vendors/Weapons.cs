@@ -21,18 +21,24 @@ public class Weapons : Vendor
         });
     }
 
-    public EntityType Type(GameObject obj) => Vendor.Find
-    (
-        EntityType.RevolverBlue,
-        EntityType.RocketlRed,
-        p => p.name.Length == obj?.name.Length - 7 && (obj?.name.Contains(p.name) ?? false)
-    );
+    public EntityType Type(GameObject obj)
+    {
+        if (!obj) return EntityType.None;
+        return Vendor.Find
+        (
+            EntityType.RevolverBlue,
+            EntityType.RocketlRed,
+            p => p && p.name.Length == obj.name.Length - 7 && obj.name.Contains(p.name)
+        );
+    }
 
     public GameObject Make(EntityType type, Vector3 position = default, Transform parent = null)
     {
         if (!type.IsWeapon()) return null;
+        var prefab = Vendor.Prefabs[(byte)type];
+        if (!prefab) return null;
 
-        var obj = Inst(Vendor.Prefabs[(byte)type], parent);
+        var obj = Inst(prefab, parent);
 
         obj.SetActive(true);
         obj.GetComponentsInChildren<Renderer>().Each(c => c.gameObject.layer = 24); // outdoors

@@ -36,6 +36,9 @@ public static class Patches
         typeof(Hitscans),
         typeof(Spectator),
         typeof(World),
+        typeof(DoorSync),
+        typeof(AltarSync),
+        typeof(EnemySync),
     };
     public static Type[] StaticTypes =
     {
@@ -48,7 +51,13 @@ public static class Patches
     };
 
     /// <summary> Subscribes to several events for proper work. </summary>
-    public static void Load() => Events.OnLobbyAction += () =>
+    public static void Load()
+    {
+        Events.OnLobbyEnter += Sync;
+        Events.OnLobbyAction += Sync;
+    }
+
+    private static void Sync()
     {
         Dynamic ??= new("xzxADIxzx.Jaket.Dynamic");
 
@@ -66,7 +75,7 @@ public static class Patches
 
             Log.Info($"[HARM] Unapplied all dynamic patches from {DynamicTypes.Length} classes");
         }
-    };
+    }
 
     /// <summary> Loads all of the static patches that won't be unapplied ever. </summary>
     public static void LoadStatic()

@@ -28,12 +28,14 @@ public struct BestiaryEntry
     [HarmonyPrefix]
     static void Inject(ref SpawnableObjectsDatabase ___objects)
     {
+        if (!___objects || ___objects.enemies == null) return;
         // the database is either already patched or not vanilla at all
-        if (!___objects.enemies.All(e => e.identifier.StartsWith("ultrakill"))) return;
+        if (!___objects.enemies.All(e => e != null && e.identifier != null && e.identifier.StartsWith("ultrakill"))) return;
 
         // there is only one entry at the moment, but in the future...
         foreach (var e in Entries)
         {
+            if (e.InsertIndex < 0 || e.InsertIndex >= ___objects.enemies.Length) continue;
             var entry = ScriptableObject.CreateInstance<SpawnableObject>();
 
             entry.identifier = $"jaket.{e.name}";

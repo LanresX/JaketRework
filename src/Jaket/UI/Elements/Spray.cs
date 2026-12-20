@@ -41,7 +41,7 @@ public class Spray : MonoBehaviour
         Builder.WorldCanvas(transform, default, c =>
         {
             var spray = SprayManager.Find(owner?.Id ?? AccId)?.Sprite ?? Tex.Mark;
-            var title = owner?.Header.Name ?? Name(AccId);
+            var title = owner?.Header?.Name ?? Name(AccId);
             var width = 141f * title.Length;
 
             Builder.Image(Builder.Rect("Image", c, new(1960f, 1960f)),             spray,      white, ImageType.Filled).preserveAspect = true;
@@ -57,7 +57,7 @@ public class Spray : MonoBehaviour
         transform.position = position - direction.normalized * .01f;
         transform.rotation = Quaternion.LookRotation(direction);
 
-        AudioSource.PlayClipAtPoint(SprayManager.Puh, position);
+        if (SprayManager.Puh) AudioSource.PlayClipAtPoint(SprayManager.Puh, position);
         SpawnDust(4, 1.2f);
     }
 
@@ -74,19 +74,21 @@ public class Spray : MonoBehaviour
 
         if ((Lifetime += Time.deltaTime) > 60f)
         {
-            SpawnDust(1, .3f);
-            Dest(gameObject);
+            try { SpawnDust(1, .3f); }
+            finally { Dest(gameObject); }
         }
     }
 
     private void SpawnDust(int amount, float scale)
     {
         var prefab = AssetHelper.LoadPrefab("Assets/Particles/ImpactParticle.prefab");
+        if (!prefab) return;
         for (var i = 0; i < amount; i++)
         {
             var dust = Inst(prefab, transform.position);
+            if (!dust) continue;
             dust.transform.localScale = Vector3.one * scale;
-            dust.GetComponent<AudioSource>().Stop();
+            if (dust.TryGetComponent(out AudioSource audio)) audio.Stop();
         }
     }
 }

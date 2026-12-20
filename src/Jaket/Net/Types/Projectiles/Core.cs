@@ -23,7 +23,7 @@ public class Core : Entity
     public override void Write(Writer w)
     {
         if (IsOwner)
-            w.Vector(agent.Position);
+            w.Vector(agent ? agent.Position : Vector3.zero);
         else
             w.Floats(x, y, z);
     }
@@ -36,7 +36,11 @@ public class Core : Entity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -47,12 +51,12 @@ public class Core : Entity
         agent.Rem<FloatingPointErrorPreventer>();
         agent.Rem<RemoveOnTime>();
 
-        rb.isKinematic = !IsOwner;
+        if (rb) rb.isKinematic = !IsOwner;
     }
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(x.Get(delta), y.Get(delta), z.Get(delta));
     }
@@ -61,15 +65,19 @@ public class Core : Entity
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
-        Dest(agent.gameObject);
+        if (agent) Dest(agent.gameObject);
 
-        if (left >= 1) // normal (environment), super (any beam), ultra (malicious)
+        if (grenade)
         {
-            r.Bools(out var harmless, out var big, out var super, out var ultra, out _, out _, out _, out _);
-            grenade.Explode(big, harmless, super, ultra ? 2f : 1f, ultra);
+            if (left >= 1) // normal (environment), super (any beam), ultra (malicious)
+            {
+                r.Bools(out var harmless, out var big, out var super, out var ultra, out _, out _, out _, out _);
+                grenade.Explode(big, harmless, super, ultra ? 2f : 1f, ultra);
+            }
+            grenade.enemy = true; // check coins
         }
-        grenade.enemy = true; // check coins
     }
 
     #endregion
@@ -101,7 +109,7 @@ public class Core : Entity
     [HarmonyPrefix]
     static void Death(Grenade __instance)
     {
-        if (__instance.TryGetComponent(out Agent a) && a.Patron is Core c) c.Kill();
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Core c && !c.Hidden) c.Kill();
     }
 
     [HarmonyPatch(typeof(Grenade), nameof(Grenade.Collision), [typeof(Collider)])]
@@ -110,7 +118,8 @@ public class Core : Entity
     {
         if (ally)
         {
-            Physics.IgnoreCollision(__instance.GetComponent<Collider>(), other);
+            var col = __instance.GetComponent<Collider>();
+            if (col && other) Physics.IgnoreCollision(col, other);
             return false;
         }
         else return true;

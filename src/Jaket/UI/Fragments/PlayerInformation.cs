@@ -32,40 +32,45 @@ public class PlayerInformation : Fragment
 
     public override void Rebuild()
     {
+        if (!hc) return;
         Imdt(hc.transform.Find("Info")?.gameObject);
         if (Shown) Build();
     }
 
-    public void Build() => Builder.WorldCanvas(Create("Info", hc.transform).transform, default, c =>
+    public void Build()
     {
-        Component<HUDPos>(c.gameObject, p =>
+        if (!hc) return;
+        Builder.WorldCanvas(Create("Info", hc.transform).transform, default, c =>
         {
-            c.localPosition = new(1.06f, -.53f, 1f);
-            c.localRotation = Quaternion.Euler(0f, 30f, 0f);
-            c.localScale = new(.0007f, .001f, .001f);
+            Component<HUDPos>(c.gameObject, p =>
+            {
+                c.localPosition = new(1.06f, -.53f, 1f);
+                c.localRotation = Quaternion.Euler(0f, 30f, 0f);
+                c.localScale = new(.0007f, .001f, .001f);
 
-            p.reversePos = new(-1.06f, -.53f, 1f);
-            p.reverseRot = new(0f, 330f, 0f);
-            p.active = true;
+                p.reversePos = new(-1.06f, -.53f, 1f);
+                p.reverseRot = new(0f, 330f, 0f);
+                p.active = true;
+            });
+            c.gameObject.layer = 13; // always on top
+
+            var number = Networking.Entities.Count(e => e is RemotePlayer p && p.Team.Ally());
+            var height = number == 0 ? 184f : 32f + 80f * number;
+
+            var root = Builder.Image(Builder.Rect("Root", c, new(97f, -224f + height / 2, 777f, height)), Tex.Fill, black, ImageType.Sliced, 1.35f);
+            Component<Bar>(root.gameObject, b =>
+            {
+                b.Setup(true, 20f);
+                b.Update(() => root.color = black with { a = PrefsManager.Instance ? PrefsManager.Instance.GetFloat("hudBackgroundOpacity") / 100f : root.color.a });
+
+                if (number == 0)
+                    Builder.Text(Builder.Rect("Text", b.Image(Tex.Back, 144f, purple, multiplier: 2f).transform, Lib.Rect.Fill), "#playerinfo", 32, white, TextAnchor.MiddleCenter);
+                else
+                    Networking.Entities.Player(p => p.Team.Ally(), p => Build(p, b.Resolve("Entry", 72f)));
+            });
+            Events.Post(() => { if (root && hc && hc.fistFill) root.GetComponentsInChildren<Graphic>().Each(g => g.material = hc.fistFill.material); });
         });
-        c.gameObject.layer = 13; // always on top
-
-        var number = Networking.Entities.Count(e => e is RemotePlayer p && p.Team.Ally());
-        var height = number == 0 ? 184f : 32f + 80f * number;
-
-        var root = Builder.Image(Builder.Rect("Root", c, new(97f, -224f + height / 2, 777f, height)), Tex.Fill, black, ImageType.Sliced, 1.35f);
-        Component<Bar>(root.gameObject, b =>
-        {
-            b.Setup(true, 20f);
-            b.Update(() => root.color = black with { a = PrefsManager.Instance.GetFloat("hudBackgroundOpacity") / 100f });
-
-            if (number == 0)
-                Builder.Text(Builder.Rect("Text", b.Image(Tex.Back, 144f, purple, multiplier: 2f).transform, Lib.Rect.Fill), "#playerinfo", 32, white, TextAnchor.MiddleCenter);
-            else
-                Networking.Entities.Player(p => p.Team.Ally(), p => Build(p, b.Resolve("Entry", 72f)));
-        });
-        Events.Post(() => { if (root) root.GetComponentsInChildren<Graphic>().Each(g => g.material = hc.fistFill.material); });
-    });
+    }
 
     public void Build(RemotePlayer player, Transform root)
     {
@@ -82,9 +87,9 @@ public class PlayerInformation : Fragment
 
         Component<Bar>(root.gameObject, b => b.Update(() =>
         {
-            int health = player.Health, charge = Mathf.Min(player.Charge, 8);
+            int health = player.Health, charge = Mathf.Clamp(player.Charge, 0, 8);
 
-            playername.text = $"<color={(health > 0 ? White : Red)}>{player.Header.Name}</color>";
+            playername.text = $"<color={(health > 0 ? White : Red)}>{player.Header?.Name}</color>";
             railcharge.text = $"<color={Charge}><b>ϟ</b>[<i>{new string('▪', charge)}<color={Empty}>{new string('▫', 8 - charge)}</color></i>]</color>";
 
             normhealth.sizeDelta = new(health <= 000 ? -737f : -7.37f * Mathf.Clamp(100 - health, 0, 96), 0f);

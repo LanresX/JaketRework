@@ -1,5 +1,6 @@
 namespace Jaket.UI.Elements;
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -29,6 +30,8 @@ public class Point : MonoBehaviour
     private RectTransform circle1, circle2, diamond;
     /// <summary> How many seconds has the point existed. </summary>
     public float Lifetime;
+    /// <summary> Material instances cloned by this point to be released on destroy. </summary>
+    private readonly List<Material> clonedMaterials = new();
 
     /// <summary> Spawns a point at the given position. </summary>
     public static Point Spawn(Vector3 position, Vector3 direction, Team team, RemotePlayer owner = null) =>
@@ -47,7 +50,12 @@ public class Point : MonoBehaviour
         {
             l.startColor = l.endColor = color;
             l.widthMultiplier = 0f;
-            l.material.shader = ModAssets.Additv;
+            var mat = l.material;
+            if (mat)
+            {
+                if (ModAssets.Additv) mat.shader = ModAssets.Additv;
+                clonedMaterials.Add(mat);
+            }
         });
 
         glow = Component<Light>(Create("Light", transform), l =>
@@ -77,12 +85,27 @@ public class Point : MonoBehaviour
             diamond.localScale = Vector3.zero;
         });
 
-        GetComponentsInChildren<Graphic>().Each(g => (g.material = Instantiate(g.material)).shader = ModAssets.Additv);
+        GetComponentsInChildren<Graphic>().Each(g =>
+        {
+            if (!g.material) return;
+            var mat = Instantiate(g.material);
+            if (ModAssets.Additv) mat.shader = ModAssets.Additv;
+            g.material = mat;
+            clonedMaterials.Add(mat);
+        });
 
         transform.position = position;
         transform.rotation = Quaternion.LookRotation(direction);
 
-        AudioSource.PlayClipAtPoint(HudMessageReceiver.Instance.GetComponent<AudioSource>()?.clip, position);
+        var clip = HudMessageReceiver.Instance ? HudMessageReceiver.Instance.GetComponent<AudioSource>()?.clip : null;
+        if (clip) AudioSource.PlayClipAtPoint(clip, position);
+    }
+
+    private void OnDestroy()
+    {
+        for (int i = 0; i < clonedMaterials.Count; i++)
+            if (clonedMaterials[i]) Dest(clonedMaterials[i]);
+        clonedMaterials.Clear();
     }
 
     private void Update()
@@ -105,7 +128,7 @@ public class Point : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (line)
+        if (line && owner != null)
         {
             line.SetPosition(0, transform.position);
             line.SetPosition(1, owner.Position - Vector3.up * 2.5f);

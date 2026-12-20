@@ -28,7 +28,7 @@ public class Pin : OwnableEntity
         WriteOwner(ref w);
 
         if (IsOwner)
-            w.Vector(agent.Position);
+            w.Vector(agent ? agent.Position : Vector3.zero);
         else
             w.Floats(x, y, z);
     }
@@ -43,7 +43,11 @@ public class Pin : OwnableEntity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Projectiles.Make(Type, new(x.Init, y.Init, z.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -57,16 +61,17 @@ public class Pin : OwnableEntity
         {
             player = Owner;
 
-            rb.isKinematic = !IsOwner;
-            rs.Each(r =>
+            if (rb) rb.isKinematic = !IsOwner;
+            rs?.Each(r =>
             {
+                if (!r) return;
                 if (r is TrailRenderer t)
                     t.startColor = team.Color() with { a = .4f };
                 else
-                    r.material.color = team.Color() * 10f;
+                    r.Properties(b => b.SetColor("_Color", team.Color() * 10f), true);
             });
 
-            cont.enabled = IsOwner;
+            if (cont) cont.enabled = IsOwner;
         };
 
         Locked = false;
@@ -76,7 +81,7 @@ public class Pin : OwnableEntity
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(x.Get(delta), y.Get(delta), z.Get(delta));
     }
@@ -85,6 +90,7 @@ public class Pin : OwnableEntity
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
         if (agent) Dest(agent.gameObject);
     }
@@ -103,20 +109,22 @@ public class Pin : OwnableEntity
     [HarmonyPrefix]
     static void Death(Nail __instance)
     {
-        if (__instance.TryGetComponent(out Agent a) && a.Patron is Pin p && !p.Hidden) p.Kill();
+        if (__instance.TryGetComponent(out Agent a) && a.Patron is Pin p && p.IsOwner && !p.Hidden && !Networking.Loading) p.Kill();
     }
 
     [HarmonyPatch(typeof(Punch), "BlastCheck")]
     [HarmonyPrefix]
     static void Blast(bool ___holdingInput)
     {
-        if (___holdingInput) Networking.Entities.Alive<Pin>(p => p.rb, p =>
+        var nm = NewMovement.Instance;
+        if (!___holdingInput || !nm) return;
+        Networking.Entities.Alive<Pin>(p => p.rb && p.agent, p =>
         {
-            var dir = p.agent.Position - NewMovement.Instance.transform.position;
+            var dir = p.agent.Position - nm.transform.position;
             if (dir.sqrMagnitude < 100f)
             {
                 p.TakeOwnage();
-                p.rb.velocity = dir.normalized * 100f;
+                if (p.IsOwner) p.rb.velocity = dir.normalized * 100f;
             }
         });
     }

@@ -235,6 +235,8 @@ public class Legacy
         if (A != 0) goto pos36930;
         A = temp[X];
         if (A != 72) goto pos36700;
+        Dec(ref X);
+        A = temp[X];
         if ((A != 84) && (A != 67) && (A != 83)) goto pos36700;
         mem59 = X;
         goto pos36791;
@@ -378,6 +380,8 @@ public class Legacy
         if (A != 0) goto pos37330;
         A = temp[X];
         if (A != 72) goto pos36700;
+        Inc(ref X);
+        A = temp[X];
         if ((A != 84) && (A != 67) && (A != 83)) goto pos36700;
         mem58 = X;
         goto pos37184;
@@ -448,7 +452,8 @@ public class Legacy
         A -= 30;
         if (Atemp <= 30) A = 0;
         X = A;
-        while ((A = pitches[X]) == 127) Inc(ref X);
+        int guard = 0;
+        while ((A = pitches[X]) == 127 && ++guard < 256) Inc(ref X);
 
         pos48398: pitches[X] = phase1 = (A + mem48) & 255;
 
@@ -528,20 +533,25 @@ public class Legacy
 
     public void Render()
     {
-        int Read(int type, int index) => type switch
+        int Read(int type, int index)
         {
-            168 => pitches[index],
-            169 => frequency[0, index],
-            170 => frequency[1, index],
-            171 => frequency[2, index],
-            172 => amplitude[0, index],
-            173 => amplitude[1, index],
-            174 => amplitude[2, index],
-            _ => 0
-        };
+            if ((uint)index >= 256) return 0;
+            return type switch
+            {
+                168 => pitches[index],
+                169 => frequency[0, index],
+                170 => frequency[1, index],
+                171 => frequency[2, index],
+                172 => amplitude[0, index],
+                173 => amplitude[1, index],
+                174 => amplitude[2, index],
+                _ => 0
+            };
+        }
 
         void Write(int type, int index, int value)
         {
+            if ((uint)Y >= 256) return;
             switch (type)
             {
                 case 168: pitches[Y] = value; break;
@@ -631,7 +641,7 @@ public class Legacy
                     if (mem47 == 168)
                     {
                         int mem36 = LengthOutput[mem44] >> 1;
-                        int mem37 = LengthOutput[mem44 + 1] >> 1;
+                        int mem37 = mem44 + 1 < 256 ? LengthOutput[mem44 + 1] >> 1 : 0;
                         mem40 = mem36 + mem37;
                         mem37 += mem49;
                         mem36 = mem49 - mem36;
@@ -646,6 +656,11 @@ public class Legacy
                         mem53 = A - Read(mem47, phase3);
                     }
 
+                    if (mem40 == 0)
+                    {
+                        Inc(ref mem47);
+                        continue;
+                    }
                     mem50 = mem53 & 128;
                     int m53abs = Mathf.Abs(mem53);
                     mem51 = m53abs % mem40;
@@ -698,6 +713,7 @@ public class Legacy
         bool unknownBool = false;
         while (true)
         {
+            if (Y >= 256) return;
             mem39 = A = sampledConsonantFlag[Y];
 
             A &= 248;
@@ -734,7 +750,7 @@ public class Legacy
                 Dec(ref mem48);
             }
 
-            if (mem48 == 0) return;
+            if (mem48 <= 0 || Y >= 256) return;
             speedcounter = Sam.Speed;
 
         pos48155:

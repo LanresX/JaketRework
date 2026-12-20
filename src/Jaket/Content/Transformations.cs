@@ -32,8 +32,12 @@ public static class Transformations
     /// <summary> Applies transformation to the given transform. </summary>
     public static void Apply(EntityType type, Transform target)
     {
-        target.localPosition = transforms[type - EntityType.RevolverBlue];
+        if (!target) return;
+        int idx = type - EntityType.RevolverBlue;
+        if ((uint)idx >= (uint)transforms.Length) return;
+
+        target.localPosition = transforms[idx];
         target.localRotation = Quaternion.Euler(type >= EntityType.RocketlBlue ? 290f : 280f, 0f, 180f);
-        target.localScale    = transforms[type - EntityType.RevolverBlue].w * Vector3.one;
+        target.localScale    = transforms[idx].w * Vector3.one;
     }
 }

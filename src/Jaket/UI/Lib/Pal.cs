@@ -22,6 +22,7 @@ public static class Pal
     Yellow  = "#FFBB22",
     Green   = "#32CD32",
     Blue    = "#0096FF",
+    Cyan    = "#00FFFF",
     Pink    = "#FF77CC",
     Purple  = "#BF90FB",
 
@@ -50,6 +51,7 @@ public static class Pal
     yellow  = From(0xFFBB22),
     green   = From(0x32CD32),
     blue    = From(0x0096FF),
+    cyan    = From(0x00FFFF),
     pink    = From(0xFF77CC),
     purple  = From(0xBF90FB),
 
@@ -89,6 +91,7 @@ public static class Pal
         Put("yellow",  Yellow);
         Put("green",   Green);
         Put("blue",    Blue);
+        Put("cyan",    Cyan);
         Put("pink",    Pink);
         Put("purple",  Purple);
         Put("coral",   Coral);

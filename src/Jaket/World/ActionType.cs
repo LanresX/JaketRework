@@ -17,8 +17,11 @@ public static class ActionType
     /// <summary> Creates an actions that places a bunch of torches. </summary>
     public static void Torches(string scene, Vector3 position) => Run(scene, () =>
     {
+        var expectedScene = Tools.Scene;
         GameAssets.Prefab("Levels/Interactive/Altar (Torch) Variant.prefab", p => Events.Post(() => // damn Unity crashes w/o this
         {
+            if (!p || Tools.Scene != expectedScene || LobbyController.Offline) return;
+
             for (float angle = Mathf.PI * 12f / 7f; angle > 0f; angle -= Mathf.PI * 2f / 7f)
             {
                 Inst(p, position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 2f, Quaternion.Euler(0f, -angle * 180f / Mathf.PI, 0f))
@@ -61,7 +64,7 @@ public static class ActionType
     {
         ResFind<Button>().Each(o => IsReal(o) && o.Path() == path, o =>
         {
-            GetClick(o.gameObject).Invoke();
+            GetClick(o.gameObject)?.Invoke();
             o.interactable = false;
             perform?.Invoke(o.transform);
         });
@@ -70,11 +73,22 @@ public static class ActionType
     /// <summary> Creates an action that finds an object of the given type. </summary>
     public static void Find<T>(string scene, string path, Cons<T> perform) where T : Component => ActionList.Add(new(scene, path, true, true, pos =>
     {
-        ResFind<T>().Each(t => IsReal(t) && t.transform.position.x == pos.x && t.transform.position.z == pos.y, perform);
+        ResFind<T>().Each(t =>
+        {
+            if (!IsReal(t)) return false;
+            var tp = t.transform.position;
+            float dx = tp.x - pos.x, dz = tp.z - pos.y;
+            return dx * dx + dz * dz < 0.01f;
+        }, perform);
     }));
 
     /// <summary> Creates an action that synchronizes all windows. </summary>
-    public static void Window(string scene) => Find<Glass>(scene, "window", w => { w.transform.Each(Imdt); w.Shatter(); });
+    public static void Window(string scene) => Find<Glass>(scene, "window", w =>
+    {
+        for (int i = w.transform.childCount - 1; i >= 0; i--)
+            Imdt(w.transform.GetChild(i));
+        w.Shatter();
+    });
 
     /// <summary> Creates an action that synchronizes all statues. </summary>
     public static void Statue(string scene) => Find<StatueActivator>(scene, "statue", s => s.gameObject.SetActive(true));

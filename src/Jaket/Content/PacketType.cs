@@ -39,5 +39,14 @@ public enum PacketType : byte
     CyberAction,
 
     /// <summary> Player voted for an option. Voting can be different: skip of a cutscene, dialog or choice of an option. </summary>
-    Vote
+    Vote,
+
+    /// <summary> Host-authoritative enemy position/HP/death sync and client-to-host enemy damage reports. </summary>
+    EnemySync,
+
+    /// <summary> Synchronizes door open/close/lock/unlock state and late-join door snapshots. </summary>
+    DoorSync,
+
+    /// <summary> Synchronizes ItemPlaceZone altar placement states (skulls, torches, etc.) and late-join snapshots. </summary>
+    AltarSync
 }

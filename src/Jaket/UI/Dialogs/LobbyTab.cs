@@ -78,7 +78,7 @@ public class LobbyTab : Fragment
             mod = b.Toggle("#lobby-tab.allow-mod", b => LobbyConfig.ModsAllowed = b);
 
             b.Text("#lobby-tab.ppp-desc", 48f, 16, light, TextAnchor.MiddleLeft);
-            ppp = b.Slider(0, 16, i => LobbyConfig.PPP = i, "#lobby-tab.ppp-name", i => $"{(int)(i / 8f * 100f)}PPP");
+            ppp = b.Slider(0, 16, i => LobbyConfig.PPP = i / 8f, "#lobby-tab.ppp-name", i => $"{(int)(i / 8f * 100f)}PPP");
 
             bosses = b.Toggle("#lobby-tab.heal-bosses", b => LobbyConfig.HealBosses = b);
 
@@ -118,7 +118,7 @@ public class LobbyTab : Fragment
             return;
         }
 
-        name.text = LobbyConfig.Name;
+        name.SetTextWithoutNotify(LobbyConfig.Name ?? string.Empty);
         accessibility.GetComponentInChildren<Text>().text = Bundle.Get((LobbyController.IsOwner ? accessLevel : -1) switch
         {
             0 => "lobby-tab.private",
@@ -128,17 +128,38 @@ public class LobbyTab : Fragment
         });
         name.interactable = accessibility.interactable = LobbyController.IsOwner;
 
-        pvp.isOn = LobbyConfig.PvPAllowed;
-        mod.isOn = LobbyConfig.ModsAllowed;
-        bosses.isOn = LobbyConfig.HealBosses;
-        ppp.value = LobbyConfig.PPP * 8f;
+        bool pvpVal = LobbyConfig.PvPAllowed, modVal = LobbyConfig.ModsAllowed, bossesVal = LobbyConfig.HealBosses;
+        pvp.SetIsOnWithoutNotify(pvpVal);
+        pvp.colors = Builder.GetColor(pvpVal);
+        mod.SetIsOnWithoutNotify(modVal);
+        mod.colors = Builder.GetColor(modVal);
+        bosses.SetIsOnWithoutNotify(bossesVal);
+        bosses.colors = Builder.GetColor(bossesVal);
+
+        float pppVal = LobbyConfig.PPP * 8f;
+        ppp.SetValueWithoutNotify(pppVal);
+        int pppIdx = ppp.transform.GetSiblingIndex();
+        if (pppIdx > 0)
+        {
+            var disp = ppp.transform.parent.GetChild(pppIdx - 1).Find("Display")?.GetComponent<Text>();
+            if (disp) disp.text = $"{(int)((int)pppVal / 8f * 100f)}PPP";
+        }
 
         foreach (var toggle in new Selectable[] { pvp, mod, bosses, ppp })
         {
             var interactable = LobbyController.IsOwner && (toggle != pvp || !Gameflow.Mode.PvP());
 
             toggle.interactable = interactable;
-            toggle.GetComponentInChildren<Image>().color = interactable ? white : dark;
+            if (toggle is Slider slider)
+            {
+                if (slider.targetGraphic is Graphic g) g.color = interactable ? white : dark;
+                if (slider.TryGetComponent(out Image border)) border.color = interactable ? white : dark;
+            }
+            else
+            {
+                var img = toggle.GetComponentInChildren<Image>();
+                if (img) img.color = interactable ? white : dark;
+            }
         }
     }
 }

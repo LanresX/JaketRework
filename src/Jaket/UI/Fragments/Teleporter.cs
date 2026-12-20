@@ -29,8 +29,8 @@ public class Teleporter : Fragment
 
         Component<Bar>(Content.gameObject, b => b.Update(() =>
         {
-            flash.color = white with { a = Mathf.MoveTowards(flash.color.a, 0f, Time.deltaTime) };
-            decor.transform.localPosition = new(Mathf.MoveTowards(decor.transform.localPosition.x, 2048f, 8192f * Time.deltaTime), 0f);
+            flash.color = white with { a = Mathf.MoveTowards(flash.color.a, 0f, Time.unscaledDeltaTime) };
+            decor.transform.localPosition = new(Mathf.MoveTowards(decor.transform.localPosition.x, 2048f, 8192f * Time.unscaledDeltaTime), 0f);
 
             if (flash.color.a == 0f) Content.gameObject.SetActive(Shown = false);
         }));
@@ -49,11 +49,14 @@ public class Teleporter : Fragment
     public static void Tp(Vector3 position, bool flash = true, bool insideEarthmover = true)
     {
         Movement.UpdateState();
-        nm.transform.position = position;
-        nm.rb.velocity = Vector3.zero;
+        if (nm)
+        {
+            nm.transform.position = position;
+            if (nm.rb) nm.rb.velocity = Vector3.zero;
+        }
 
         PlayerActivatorRelay.Instance?.Activate();
-        if (GameStateManager.Instance.IsStateActive("pit-falling"))
+        if (GameStateManager.Instance && GameStateManager.Instance.IsStateActive("pit-falling"))
             GameStateManager.Instance.PopState("pit-falling");
 
         if (flash) UI.Teleporter.Toggle();
@@ -62,9 +65,12 @@ public class Teleporter : Fragment
         ObjFind("Hellmap")?.SetActive(false);
 
         // but this one is fine, I like it
-        Events.Post(() => AudioSource.PlayClipAtPoint(UI.Teleporter.clip, position));
+        Events.Post(() =>
+        {
+            if (UI.Teleporter.clip) AudioSource.PlayClipAtPoint(UI.Teleporter.clip, position);
+        });
 
         // load necessary locations to prevent players from getting out of bounds
-        if (Scene == "Level 7-4") ObjFind(insideEarthmover ? "InsideActivator" : "OutsideActivator").GetComponent<ObjectActivator>().Activate();
+        if (Scene == "Level 7-4") ObjFind(insideEarthmover ? "InsideActivator" : "OutsideActivator")?.GetComponent<ObjectActivator>()?.Activate();
     }
 }

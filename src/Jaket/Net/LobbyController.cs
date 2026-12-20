@@ -21,6 +21,8 @@ public static class LobbyController
 
     /// <summary> Whether a lobby is being created at the moment. </summary>
     public static bool Creating;
+    /// <summary> Whether a lobby join request is in flight. </summary>
+    public static bool Joining;
     /// <summary> Whether lobbies are being fetched at the moment. </summary>
     public static bool Fetching;
 
@@ -41,12 +43,12 @@ public static class LobbyController
             }
         };
 
-        // get the owner after entering a lobby
-        Events.OnLobbyEnter += () => Log.Info($"[LOBY] Entered a lobby owned by {LastOwner = Lobby?.Owner.GetAccId() ?? 0u}");
+        // log the owner after entering a lobby (Lobby and IsOwner are already set by OnEntered)
+        Events.OnLobbyEnter += () => Log.Info($"[LOBY] Entered lobby {Lobby?.Id} owned by {LastOwner} (isOwner={IsOwner}, members={Lobby?.MemberCount ?? 0})");
         // and leave it if the owner has left
         Events.OnMemberLeave += m =>
         {
-            if (LastOwner == m.GetAccId())
+            if (Online && LastOwner != 0u && LastOwner == m.GetAccId())
             {
                 LeaveLobby();
                 Log.Info("[LOBY] Left the lobby as the owner did the same");
@@ -65,29 +67,61 @@ public static class LobbyController
     /// <summary> Returns identifier of the member with the given index. </summary>
     public static uint MemberId(int index)
     {
-        foreach (var member in Lobby?.Members) if (index-- <= 0) return member.GetAccId();
+        if (Lobby == null) return 0u;
+        foreach (var member in Lobby.Value.Members) if (index-- <= 0) return member.GetAccId();
         return 0u;
     }
 
     #region control
 
+    /// <summary> Synchronizes lobby state immediately when Steam confirms lobby entry, before OnLobbyEnter fires. </summary>
+    public static void OnEntered(Lobby lobby)
+    {
+        Joining = false;
+        Lobby = lobby;
+        LastOwner = lobby.Owner.GetAccId();
+        IsOwner = lobby.Owner.Id == SteamClient.SteamId;
+    }
+
     /// <summary> Creates a new lobby and connects to it. </summary>
     public static void CreateLobby()
     {
         if (Creating || Online) return;
+        if (!SteamClient.IsValid)
+        {
+            Log.Warning("[LOBY] Cannot create a lobby: SteamClient is not initialized (Spacewar AppID 480)");
+            return;
+        }
         Log.Info("[LOBY] Creating a lobby...");
 
         Creating = true;
         SteamMatchmaking.CreateLobbyAsync(8).ContinueWith(t =>
         {
-            Creating = false;
-            Lobby = t.Result;
+            bool canceled = t.IsCanceled;
+            bool faulted = t.IsFaulted;
+            string error = faulted ? t.Exception?.GetBaseException().Message : null;
+            Lobby? result = (!canceled && !faulted) ? t.Result : null;
 
-            Lobby?.SetJoinable(IsOwner = true);
-            Lobby?.SetPrivate();
-            LobbyConfig.Reset();
+            Events.Post(() =>
+            {
+                Creating = false;
+                if (canceled || faulted || !result.HasValue)
+                {
+                    Log.Warning($"[LOBY] Failed to create a lobby{(canceled ? " (canceled)" : faulted ? $": {error}" : "")}");
+                    return;
+                }
 
-            Log.Info("[LOBY] Successfully created a lobby");
+                var created = result.Value;
+                Lobby = created;
+                LastOwner = created.Owner.GetAccId();
+                IsOwner = true;
+
+                created.SetJoinable(true);
+                created.SetPrivate();
+                LobbyConfig.Reset();
+
+                Log.Info($"[LOBY] Successfully created lobby {created.Id}");
+            });
         });
     }
 
@@ -97,36 +131,61 @@ public static class LobbyController
         if (Offline) return;
         Log.Info("[LOBY] Leaving the lobby...");
 
+        bool wasOwner = IsOwner;
         Lobby?.Leave();
         Lobby = null;
+        IsOwner = false;
+        Joining = false;
+        LastOwner = 0u;
 
         Networking.Close();
         Events.OnLobbyAction.Fire();
 
         // load the main menu if the player is a client
-        if (!IsOwner && loadMainMenu) LoadScn("Main Menu");
+        if (!wasOwner && loadMainMenu) LoadScn("Main Menu");
     }
 
     /// <summary> Opens the overlay with an invitation dialog. </summary>
-    public static void InviteFriend() => SteamFriends.OpenGameInviteOverlay(Lobby.Value.Id);
+    public static void InviteFriend()
+    {
+        if (SteamClient.IsValid && Lobby.HasValue)
+            SteamFriends.OpenGameInviteOverlay(Lobby.Value.Id);
+    }
 
     /// <summary> Connects the player to the given lobby. </summary>
     public static void JoinLobby(Lobby lobby)
     {
-        if (Lobby?.Id == lobby.Id) return;
-        Log.Info("[LOBY] Joining a lobby...");
+        if (!SteamClient.IsValid || Creating || Joining || Lobby?.Id == lobby.Id) return;
+        Log.Info($"[LOBY] Joining lobby {lobby.Id} (owner {lobby.Owner.Id})...");
 
         // leave the previous lobby before joining the new one
         if (Online) LeaveLobby(false);
 
+        Joining = true;
+
         lobby.Join().ContinueWith(t =>
         {
-            if (t.Result == RoomEnter.Success)
+            bool canceled = t.IsCanceled;
+            bool faulted = t.IsFaulted;
+            string error = faulted ? t.Exception?.GetBaseException().Message : null;
+            RoomEnter result = (!canceled && !faulted) ? t.Result : RoomEnter.Error;
+
+            Events.Post(() =>
             {
-                IsOwner = false;
-                Lobby = lobby;
-            }
-            else Log.Warning($"[LOBY] Couldn't join the lobby, the result is {t.Result}");
+                Joining = false;
+                if (canceled || faulted)
+                {
+                    Log.Warning($"[LOBY] Failed to join lobby {lobby.Id}{(canceled ? " (canceled)" : $": {error}")}");
+                    return;
+                }
+
+                if (result == RoomEnter.Success)
+                {
+                    OnEntered(lobby);
+                    Log.Info($"[LOBY] JoinLobby succeeded for {lobby.Id} (owner={lobby.Owner.Id}, isOwner={IsOwner})");
+                }
+                else Log.Warning($"[LOBY] Couldn't join lobby {lobby.Id}, the result is {result}");
+            });
         });
     }
 
@@ -151,16 +210,35 @@ public static class LobbyController
     public static void FetchLobbies(Cons<Lobby[]> cons)
     {
         if (Fetching) return;
+        if (!SteamClient.IsValid)
+        {
+            Log.Warning("[LOBY] Cannot fetch lobbies: SteamClient is not initialized (Spacewar AppID 480)");
+            cons([]);
+            return;
+        }
         Log.Info("[LOBY] Fetching the list of public lobbies...");
 
         Fetching = true;
-        SteamMatchmaking.LobbyList.WithKeyValue("client", "jaket").RequestAsync().ContinueWith(t =>
-        {
-            Fetching = false;
-            cons(t.Result ?? []);
+        SteamMatchmaking.LobbyList
+            .FilterDistanceWorldwide()
+            .WithKeyValue("client", "jaket")
+            .WithMaxResults(50)
+            .RequestAsync()
+            .ContinueWith(t =>
+            {
+                bool canceled = t.IsCanceled;
+                bool faulted = t.IsFaulted;
+                _ = faulted ? t.Exception : null;
+                var result = (canceled || faulted) ? [] : (t.Result ?? []);
 
-            Log.Info($"[LOBY] Fetched {t.Result?.Length ?? 0} lobbies");
-        });
+                Events.Post(() =>
+                {
+                    Fetching = false;
+                    cons?.Invoke(result);
+
+                    Log.Info($"[LOBY] Fetched {result.Length} lobbies");
+                });
+            });
     }
 
     #endregion

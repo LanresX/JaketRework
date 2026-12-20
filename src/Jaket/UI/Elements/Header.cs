@@ -18,7 +18,7 @@ public class Header
     /// <summary> Nickname of the player taken from Steam. </summary>
     public string Name;
     /// <summary> Width of the label displaying nickname. </summary>
-    public float Width => Name.Length * 141f + 160f;
+    public float Width => (Name?.Length ?? 0) * 141f + 160f;
 
     /// <summary> Player itself whose state is displayed. </summary>
     public RemotePlayer Player;
@@ -27,7 +27,7 @@ public class Header
 
     public Header(RemotePlayer player)
     {
-        Name = Name(player.Id);
+        Name = Name(player.Id) ?? string.Empty;
         Player = player;
     }
 
@@ -64,5 +64,10 @@ public class Header
     });
 
     /// <summary> Hides the header by destroying the canvas. </summary>
-    public void Hide() => Dest(Root.Find("Header").gameObject);
+    public void Hide()
+    {
+        if (!Root) return;
+        var header = Root.Find("Header");
+        if (header) Dest(header.gameObject);
+    }
 }

@@ -17,7 +17,11 @@ using Jaket.World;
 [BepInPlugin("xzxADIxzx.JaketRework", "JaketRework", Version.CURRENT)]
 public class PluginLoader : BaseUnityPlugin
 {
-    private void Awake() => Events.InternalSceneLoaded = () => (Plugin.Instance ?? Create<Plugin>("JaketRework")).Location = Info.Location;
+    private void Awake()
+    {
+        SpacewarPatch.Apply();
+        Events.InternalSceneLoaded = () => (Plugin.Instance ?? Create<Plugin>("JaketRework")).Location = Info.Location;
+    }
 }
 
 /// <summary> Plugin main class. Essentially only initializes all other components. </summary>
@@ -45,11 +49,9 @@ public class Plugin : MonoBehaviour
     private bool Quit()
     {
         Log.Info("[INIT] Received an application shutdown notification");
-        Log.Flush();
-
-        Events.InternalFlushFinish = Application.Quit;
+        Log.FlushSync();
         Application.wantsToQuit -= Quit;
-        return false;
+        return true;
     }
 
     private void Init()
@@ -61,7 +63,11 @@ public class Plugin : MonoBehaviour
 
         Pal.Load();
         Tex.Load();
-        ModAssets.Load();
+        if (!ModAssets.Load())
+        {
+            Log.Error("[INIT] Aborting initialization because mod assets failed to load.");
+            return;
+        }
         Bundle.Load();
         UI.UI.Build();
         Commands.Commands.Load();
@@ -70,12 +76,14 @@ public class Plugin : MonoBehaviour
 
         Pointers.Allocate();
         Stats.StartRecord();
+        SpacewarPatch.EnsureInitialized();
         Tools.CacheAccId();
 
         Administration.Load();
         LobbyController.Load();
         Entities.Load();
         Networking.Load();
+        EnemySync.Load();
 
         Create<Emotes>("Emotes");
         Create<Movement>("Movement");
@@ -83,7 +91,10 @@ public class Plugin : MonoBehaviour
         SprayManager.Load();
         ActionList.Load();
         World.World.Load();
+        World.DoorSync.Load();
+        World.AltarSync.Load();
         Gameflow.Load();
+        Compat.AngryCompat.Load();
 
         Log.Info("[INIT] Running postinit hooks...");
 
@@ -91,6 +102,7 @@ public class Plugin : MonoBehaviour
         Version.FetchCompatible();
         Patches.Load();
         Patches.LoadStatic();
+        SpacewarPatch.HandleLaunchArgs();
 
         Log.Info("[INIT] JaketRework has been initialized");
     }

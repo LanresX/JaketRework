@@ -28,7 +28,7 @@ public static class Bundle
     /// <summary> Text to show in the hud after scene loading. </summary>
     private static string text2Show;
 
-    /// <summary> Loads the translation specified in the settings. </summary>
+    /// <summary> Loads the translation specified in the settings, using English as a fallback for missing keys. </summary>
     public static void Load()
     {
         Events.OnLoad += () =>
@@ -42,16 +42,33 @@ public static class Bundle
         Files.MakeDir(Files.Bundles);
         Files.MoveAll(Files.Root, Files.Bundles, "*.properties");
 
+        lines.Clear();
+        LoadFile("english", false);
+
         var locale = Settings.Locale;
         int localeId = Codes.IndexOf(locale);
 
         if (localeId == -1)
         {
-            Log.Error($"[BNDL] Couldn't find a bundle for the {locale} language code");
-            return;
+            Log.Error($"[BNDL] Couldn't find a bundle for the {locale} language code, falling back to English");
+            localeId = Codes.IndexOf("en");
+        }
+        else if (Content[localeId] != "english")
+        {
+            if (!LoadFile(Content[localeId], true))
+            {
+                Log.Warning($"[BNDL] Falling back to English locale for missing bundle '{Content[localeId]}'");
+                localeId = Codes.IndexOf("en");
+            }
         }
 
-        string file = Files.Join(Files.Bundles, $"{Content[localeId]}.properties");
+        Loaded = localeId;
+        Log.Info($"[BNDL] Loaded {lines.Count} lines of {Locales[localeId]} ({Codes[localeId]}) locale");
+    }
+
+    private static bool LoadFile(string name, bool keepFallbackOnEmpty)
+    {
+        string file = Files.Join(Files.Bundles, $"{name}.properties");
         string[] content;
 
         try
@@ -61,20 +78,24 @@ public static class Bundle
         catch (Exception ex)
         {
             Log.Error($"[BNDL] Couldn't find the bundle file; the path is {file}", ex);
-            return;
+            return false;
         }
 
         foreach (var line in content)
         {
-            // skip comments and blank lines
             if (string.IsNullOrWhiteSpace(line) || line[0] == '#') continue;
 
-            var pair = line.Split('=');
-            lines.Add(pair[0].Trim(), Parse(pair[1].Trim()));
-        }
+            var pair = line.Split('=', 2);
+            if (pair.Length < 2) continue;
 
-        Loaded = localeId;
-        Log.Info($"[BNDL] Loaded {lines.Count} lines of {Locales[localeId]} ({locale}) locale");
+            var key = pair[0].Trim();
+            var rawVal = pair[1].Trim();
+            if (key.Length == 0) continue;
+            if (keepFallbackOnEmpty && rawVal.Length == 0 && lines.ContainsKey(key)) continue;
+
+            lines[key] = Parse(rawVal);
+        }
+        return true;
     }
 
     #region parsing
@@ -83,7 +104,7 @@ public static class Bundle
     public static string CutColors(string original) => Regex.Replace(original, "<.*?>|\\[.*?\\]", string.Empty);
 
     /// <summary> Returns a string without the tags that can cause lags. </summary>
-    public static string CutDanger(string original) => Regex.Replace(original, "</?b>|</?i>|</?color.*?>|</?size.*?>|</?quad.*?>|</?material.*?>|\\\\n|\n", string.Empty);
+    public static string CutDanger(string original) => Regex.Replace(original ?? string.Empty, "</?b>|</?i>|</?color.*?>|</?size.*?>|</?quad.*?>|</?material.*?>|\\\\n|\n", string.Empty);
 
     /// <summary> Parses the formatting tags in the given string so that Unity can understand them. </summary>
     public static string Parse(string original, int maxSize = 64)
@@ -127,6 +148,12 @@ public static class Bundle
                 {
                     old = ++pointer;
                     pointer = original.IndexOf(']', pointer);
+                    if (pointer == -1)
+                    {
+                        builder.Append('[');
+                        pointer = old;
+                        continue;
+                    }
 
                     var tag = original[old..pointer++];
 
@@ -150,7 +177,7 @@ public static class Bundle
                         types.Push(0);
                         builder.Append("<color=").Append(tag).Append(">");
                     }
-                    else if (tag.Length >= 3 && Colors[Hash(tag)] != null)
+                    else if (tag.Length >= 3 && Colors != null && Colors[Hash(tag)] != null)
                     {
                         types.Push(0);
                         builder.Append("<color=").Append(Colors[Hash(tag)]).Append(">");
@@ -176,9 +203,11 @@ public static class Bundle
     {
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i][0] == '#') args[i] = Get(args[i][1..], args[i]);
+            if (!string.IsNullOrEmpty(args[i]) && args[i][0] == '#') args[i] = Get(args[i][1..], args[i]);
         }
-        return string.Format(Get(key), args);
+        var template = Get(key);
+        try { return string.Format(template, args); }
+        catch (FormatException) { return template; }
     }
 
     /// <summary> Sends a localized message to the hud. </summary>

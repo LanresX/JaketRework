@@ -30,16 +30,23 @@ public class Items : Vendor
             Events.Post(() => Vendor.Prefabs[(byte)EntityType.Moon] != null, () => Events.Post(() => // damn Unity crashes w/o the second post
             {
                 ref GameObject prefab = ref Vendor.Prefabs[(byte)EntityType.Moon];
+                var made = Make(EntityType.Moon);
+                if (!made) return;
 
-                Keep(prefab = Make(EntityType.Moon));
-                Dest(prefab.transform.Find("Fire").gameObject);
-                Dest(prefab.transform.Find("Light").gameObject);
-                Dest(prefab.GetComponent<Torch>());
+                Keep(prefab = made);
+                var fire = prefab.transform.Find("Fire");
+                if (fire) Dest(fire.gameObject);
+                var light = prefab.transform.Find("Light");
+                if (light) Dest(light.gameObject);
+                var torch = prefab.GetComponent<Torch>();
+                if (torch) Dest(torch);
 
                 prefab.name = "Moon";
-                prefab.GetComponent<ItemIdentifier>().itemType = ItemType.CustomKey1;
-                Inst(p, prefab.transform).transform.localScale = Vector3.one * .1f;
-                Dest(prefab.transform.Find("Hakita(Clone)/Trigger").gameObject);
+                if (prefab.TryGetComponent(out ItemIdentifier itemId)) itemId.itemType = ItemType.CustomKey1;
+                var hakita = Inst(p, prefab.transform);
+                hakita.transform.localScale = Vector3.one * .1f;
+                var trigger = hakita.transform.Find("Trigger");
+                if (trigger) Dest(trigger.gameObject);
 
                 prefab.transform.position = Vector3.down * 4242f;
             }));
@@ -74,31 +81,33 @@ public class Items : Vendor
 
     public EntityType Type(GameObject obj)
     {
-        if (obj?.name.Contains("DevPlushie") ?? false)
+        if (!obj) return EntityType.None;
+        var name = obj.name;
+        if (name.Contains("DevPlushie"))
         {
-            if (obj.name == "DevPlushie (1)") return EntityType.Lenval;
-            if (obj.name.Contains("(Clone)")) obj.name = obj.name[..^7];
+            if (name == "DevPlushie (1)") return EntityType.Lenval;
+            if (name.EndsWith("(Clone)")) name = name[..^7];
 
             return Vendor.Find
             (
                 EntityType.Hakita,
                 EntityType.Sowler,
-                p => p.name == obj.name
+                p => p && p.name == name
             );
         }
-        if (obj?.TryGetComponent(out FishObjectReference fish) ?? false) return Vendor.Find
+        if (obj.TryGetComponent(out FishObjectReference fish) && fish.fishObject) return Vendor.Find
         (
             EntityType.FishFunny,
             EntityType.FishBurnt,
-            p => p == fish.fishObject.worldObject
+            p => p && p == fish.fishObject.worldObject
         );
-        return (obj?.transform.childCount > 0 ? obj.transform.GetChild(obj.transform.childCount - 1).name : null) switch
+        return (obj.transform.childCount > 0 ? obj.transform.GetChild(obj.transform.childCount - 1).name : null) switch
         {
             "Arch"                 => EntityType.Moon,
             "Florp"                => EntityType.Florp,
             "Apple Bait (1)"       => EntityType.BaitApple,
             "Maurice Prop"         => EntityType.BaitFace,
-            _                      => obj?.GetComponent<ItemIdentifier>().itemType switch
+            _                      => obj.GetComponent<ItemIdentifier>()?.itemType switch
             {
                 ItemType.SkullBlue => EntityType.SkullBlue,
                 ItemType.SkullRed  => EntityType.SkullRed,
@@ -112,23 +121,29 @@ public class Items : Vendor
     public GameObject Make(EntityType type, Vector3 position = default, Transform parent = null)
     {
         if (!type.IsItem()) return null;
-
-        var obj = Inst(Vendor.Prefabs[(byte)type], position);
+        var prefab = Vendor.Prefabs[(byte)type];
+        if (!prefab) return null;
 
         if (type.IsFish())
         {
-            obj.transform.parent = Component<FishObjectReference>(Inst(FishTemplate, position), f =>
+            if (!FishTemplate) return null;
+            var root = Inst(FishTemplate, position);
+            var obj = Inst(prefab, position);
+            obj.transform.parent = Component<FishObjectReference>(root, f =>
             {
-                f.fishObject = ResFind<FishObject>().Find(o => o.worldObject == Vendor.Prefabs[(byte)type]);
+                f.fishObject = ResFind<FishObject>().Find(o => o && o.worldObject == prefab);
             }).transform;
-            obj.transform.localRotation = obj.transform.Find("../Dummy Object").localRotation; // it is some kind of template
+            var dummy = root.transform.Find("Dummy Object");
+            if (dummy) obj.transform.localRotation = dummy.localRotation; // it is some kind of template
+            return root;
         }
 
-        return type.IsFish() ? obj.transform.parent.gameObject : obj;
+        return Inst(prefab, position);
     }
 
     public void Sync(GameObject obj, params bool[] args)
     {
+        if (!obj) return;
         var type = Type(obj);
         if (type == EntityType.None || obj.GetComponent<Entity.Agent>()) return;
 
@@ -137,7 +152,7 @@ public class Items : Vendor
             // for some unknown reason this value is true for the museum plushies
             itemId.pickedUp = type.IsFish();
 
-            if (LobbyController.IsOwner || args[0])
+            if (LobbyController.IsOwner || (args != null && args.Length > 0 && args[0]))
             {
                 var entity = Supply(type);
 

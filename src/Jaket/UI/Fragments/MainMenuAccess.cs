@@ -14,7 +14,7 @@ using static Jaket.UI.Lib.Pal;
 public class MainMenuAccess : Fragment
 {
     /// <summary> Vanilla element containing difficulty selection. </summary>
-    private GameObject original => CanvasController.Instance.transform.Find("Difficulty Select (1)/Interactables")?.gameObject;
+    private GameObject original => CanvasController.Instance ? CanvasController.Instance.transform.Find("Difficulty Select (1)/Interactables")?.gameObject : null;
     /// <summary> Additional elements to display in the difficulty selection element. </summary>
     private GameObject[] addition = new GameObject[5];
 
@@ -30,7 +30,10 @@ public class MainMenuAccess : Fragment
             b.Setup(true, 0f, 6f);
             b.Update(() =>
             {
-                if (!original?.activeInHierarchy ?? addition[0].activeSelf) addition.Each(e => e.SetActive(false));
+                if (!original || !original.activeInHierarchy)
+                {
+                    if (addition[0] && addition[0].activeSelf) addition.Each(e => { if (e) e.SetActive(false); });
+                }
             });
 
             addition[0] = b.Image(null, 3f, col, ImageType.Simple).gameObject;
@@ -50,6 +53,6 @@ public class MainMenuAccess : Fragment
 
     public override void Toggle()
     {
-        if (Scene == "Main Menu" && original.TryGetComponent(out ObjectActivateInSequence seq)) Insert(ref seq.objectsToActivate, -1, addition);
+        if (Scene == "Main Menu" && original && original.TryGetComponent(out ObjectActivateInSequence seq)) Insert(ref seq.objectsToActivate, -1, addition);
     }
 }

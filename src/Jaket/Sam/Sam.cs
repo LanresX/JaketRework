@@ -42,6 +42,10 @@ public class Sam
             if (current == 'Е' && (prev == ' ' || prev == 'Ъ' || prev == 'Ь'))
                 builder.Append("YE");
 
+            // map Yo to ASCII so UTF-8 stays single-byte for the phoneme table
+            else if (current == 'Ё' || current == 'ё')
+                builder.Append("YO");
+
             // look for a symbol in the list of transformations
             else if (Constants.ISO9.ContainsKey(current))
                 builder.Append(Constants.ISO9[current]);
@@ -63,7 +67,9 @@ public class Sam
         var bytes = Encoding.UTF8.GetBytes(Cyrillic2Latin(text.ToUpper()));
 
         output = new int[256];
-        for (int i = 0; i < bytes.Length; i++) output[i] = bytes[i];
+        int len = Mathf.Min(bytes.Length, 254);
+        for (int i = 0; i < len; i++) output[i] = bytes[i];
+        if (bytes.Length > 254 && bytes[^1] == '[') output[253] = '[';
 
         Legacy.Text2Phonemes(ref output);
     }
@@ -83,6 +89,8 @@ public class Sam
     /// <summary> Inserts a new phoneme into the data array. </summary>
     public void Insert(int pos, int phoneme, int length = 0, int stress = -1)
     {
+        if (pos <= 0 || pos >= 254) return;
+
         // move the phonemes up, leaving only the end mark [255]
         for (int i = 253; i >= pos; i--)
         {
@@ -155,9 +163,10 @@ public class Sam
             // reached the end mark, success
             if (sign1 == 155)
             {
-                phonemeIndex[outputPos++] = 255;
+                phonemeIndex[Mathf.Min(outputPos, 255)] = 255;
                 return true;
             }
+            if (outputPos >= 255) break;
 
             // point 1, full match 
             int match = Constants.FullMatch(sign1, sign2);
@@ -179,15 +188,17 @@ public class Sam
             // point 3, stress mark
             match = Constants.StressCharTable.IndexOf(sign1);
             if (match != -1)
+            {
                 // set the stress of the previous phoneme
-                phonemeStress[outputPos - 1] = match + 1;
+                if (outputPos > 0) phonemeStress[outputPos - 1] = match + 1;
+            }
             else
                 // unknown character, failed to parse the input
                 return false;
         }
 
         // reached the end of the string without finding the end mark
-        phonemeIndex[255] = 255;
+        phonemeIndex[Mathf.Min(outputPos, 255)] = 255;
         return true;
     }
 
@@ -225,7 +236,7 @@ public class Sam
 
                 // [ALVEOLAR] UW -> [ALVEOLAR] UX
                 case 53:
-                    if (Constants.HasFlag(phonemeIndex[pos - 1], 0x0400)) phonemeIndex[pos] = 16;
+                    if (pos > 0 && Constants.HasFlag(phonemeIndex[pos - 1], 0x0400)) phonemeIndex[pos] = 16;
                     break;
             }
         };
@@ -236,10 +247,10 @@ public class Sam
             switch (phoneme)
             {
                 // D R -> J R
-                case 57: phonemeIndex[pos - 1] = 44; break;
+                case 57: if (pos > 0) phonemeIndex[pos - 1] = 44; break;
 
                 // T R -> CH R
-                case 69: phonemeIndex[pos - 1] = 42; break;
+                case 69: if (pos > 0) phonemeIndex[pos - 1] = 42; break;
 
                 // [VOWEL] R -> [VOWEL] RX
                 default:
@@ -255,8 +266,8 @@ public class Sam
             Insert(pos + 1, suffix);
         };
 
-        int phoneme, pos = 0; // go through all the phonemes until reach the end marker
-        while ((phoneme = phonemeIndex[++pos]) != 255)
+        int phoneme; // go through all the phonemes until reach the end marker
+        for (int pos = 0; pos < 255 && (phoneme = phonemeIndex[pos]) != 255; pos++)
         {
             // skip spaces because there's nothing to do with them
             if (phoneme == 0) continue;
@@ -304,7 +315,7 @@ public class Sam
             }
 
             // TR, DR and R
-            if (phonemeIndex[pos - 1] == 23)
+            if (phoneme == 23 && pos > 0)
             {
                 HandleTR_DR_R(phonemeIndex[pos - 1], pos);
                 continue;
@@ -315,7 +326,7 @@ public class Sam
             // S K -> S G    S UN -> S **
             if (Constants.HasFlag(phoneme, 0x01))
             {
-                if (phonemeIndex[pos - 1] == 32) // S
+                if (pos > 0 && phonemeIndex[pos - 1] == 32) // S
                     phonemeIndex[pos] = phoneme - 12;
             }
             else HandleUW_CH_J(phoneme, pos);
@@ -325,9 +336,10 @@ public class Sam
     /// <summary> Sets the length of phonemes depending on stress. </summary>
     public void SetPhonemeLength()
     {
-        int phoneme, pos = 0; // go through all the phonemes until reach the end marker
-        while ((phoneme = phonemeIndex[++pos]) != 255)
+        int phoneme; // go through all the phonemes until reach the end marker
+        for (int pos = 0; pos < 255 && (phoneme = phonemeIndex[pos]) != 255; pos++)
         {
+            if (phoneme < 0 || phoneme >= Constants.PhonemeLengthTable.Length) continue;
             int stress = phonemeStress[pos];
             if (stress == 0 || (stress & 128) != 0) // use low or high bits depending on stress
                 phonemeLength[pos] = Constants.PhonemeLengthTable[phoneme] & 0xFF;
@@ -339,8 +351,8 @@ public class Sam
     /// <summary> It's hard to say for sure, but most likely this method inserts pauses for punctuation. </summary>
     public void InsertPauses()
     {
-        int phoneme, pos = 0; // go through all the phonemes until reach the end marker
-        while ((phoneme = phonemeIndex[++pos]) != 255)
+        int phoneme; // go through all the phonemes until reach the end marker
+        for (int pos = 0; pos < 255 && (phoneme = phonemeIndex[pos]) != 255; pos++)
         {
             // if the phoneme is already a pause, then we skip it to avoid OutOfBoundsException
             if (phoneme == 254) continue;
@@ -359,8 +371,8 @@ public class Sam
     {
         Buffer = new(); // create an output buffer for writing data through legacy code
 
-        int phoneme, pos = 0, outputPos = 0; // go through all the phonemes until reach the end marker
-        while ((phoneme = phonemeIndex[++pos]) != 255)
+        int phoneme, outputPos = 0; // go through all the phonemes until reach the end marker
+        for (int pos = 0; pos < 255 && (phoneme = phonemeIndex[pos]) != 255; pos++)
         {
             // skip spaces because there's nothing to do with them
             if (phoneme == 0) continue;
@@ -375,13 +387,20 @@ public class Sam
                 continue;
             }
 
+            if (outputPos >= 255)
+            {
+                Legacy.IndexOutput[255] = 255;
+                Legacy.Render();
+                outputPos = 0;
+            }
+
             Legacy.IndexOutput[outputPos] = phoneme;
             Legacy.LengthOutput[outputPos] = phonemeLength[pos];
             Legacy.StressOutput[outputPos] = phonemeStress[pos];
             outputPos++;
         }
 
-        Legacy.IndexOutput[outputPos] = 255;
+        Legacy.IndexOutput[Mathf.Min(outputPos, 255)] = 255;
         Legacy.Render();
     }
 

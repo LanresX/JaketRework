@@ -39,6 +39,9 @@ public static class Networking
     /// <summary> Whether multiplayer was used in the current level. </summary>
     public static bool WasMultiplayerUsed;
 
+    private const float DEATH_MSG_COOLDOWN = 2f;
+    private static readonly Dictionary<uint, float> lastDeathMsg = new();
+
     /// <summary> Returns the list of all entities. </summary>
     public static Entity[] Dump
     {
@@ -52,12 +55,16 @@ public static class Networking
     }
 
     /// <summary> Returns the list of all connections. </summary>
-    public static IEnumerable<Connection> Connections
+    public static IEnumerable<P2PConnection> Connections
     {
         get
         {
-            if (Server.Manager != null) foreach (var con in Server.Manager.Connected) yield return con;
-            if (Client.Manager != null) yield return Client.Manager.Connection;
+            if (Server.IsOpen)
+            {
+                var snapshot = new List<P2PConnection>(Server.Clients.Values);
+                foreach (var con in snapshot) yield return con;
+            }
+            if (Client.Connection != null) yield return Client.Connection;
         }
     }
 
@@ -68,6 +75,18 @@ public static class Networking
     {
         Server.Create();
         Client.Create();
+
+        SteamNetworking.AllowP2PPacketRelay(true);
+        SteamNetworking.OnP2PSessionRequest = senderId =>
+        {
+            if (LobbyController.IsOwner) Server.HandleSessionRequest(senderId);
+            else Client.HandleSessionRequest(senderId);
+        };
+        SteamNetworking.OnP2PConnectionFailed = (senderId, error) =>
+        {
+            if (LobbyController.IsOwner) Server.HandleSessionFailed(senderId, error);
+            else Client.HandleSessionFailed(senderId, error);
+        };
 
         Events.EveryTick += Update;
         Events.EveryDozen += Optimize;
@@ -90,8 +109,16 @@ public static class Networking
 
         Events.OnLobbyEnter += () =>
         {
+            if (!LobbyController.Lobby.HasValue)
+            {
+                Log.Warning("[NET] OnLobbyEnter fired with null Lobby");
+                return;
+            }
+
+            var lobby = LobbyController.Lobby.Value;
             if (LobbyController.IsOwner)
             {
+                Log.Info($"[NET] Opening host server for lobby {lobby.Id}");
                 // open the server so people can join
                 Server.Open();
                 // clear the pools so people join clean server
@@ -99,8 +126,15 @@ public static class Networking
             }
             else
             {
+                var ownerId = lobby.Owner.Id;
+                if (ownerId.Value == 0)
+                {
+                    Log.Warning($"[NET] Cannot connect to lobby {lobby.Id}: owner SteamId is 0");
+                    return;
+                }
+                Log.Info($"[NET] Connecting client to host {ownerId} (lobby {lobby.Id})");
                 // establish a connection with the owner of the lobby
-                Client.Connect(LobbyController.Lobby.Value.Owner.Id);
+                Client.Connect(ownerId);
                 // prevent objects from loading before the scene is loaded
                 Loading = true;
             }
@@ -127,16 +161,24 @@ public static class Networking
 
         SteamMatchmaking.OnChatMessage += (lobby, member, msg) =>
         {
-            if (Administration.Banned.Contains(member.GetAccId())) return;
-            if (msg.Length > Chat.MAX_LENGTH + 4) msg = msg[..Chat.MAX_LENGTH];
+            if (string.IsNullOrEmpty(msg)) return;
+            uint memberAccId = member.GetAccId();
+            if (Administration.Banned.Contains(memberAccId)) return;
 
-            string name = member.Name.Replace("[", "\\[");
+            string name = (member.Name ?? "Unknown").Replace("[", "\\[");
 
             if (msg == "#/d")
             {
+                if (Scene == "Main Menu") return;
+
+                float now = Time.realtimeSinceStartup;
+                if (lastDeathMsg.TryGetValue(memberAccId, out float last) && now - last < DEATH_MSG_COOLDOWN) return;
+                lastDeathMsg[memberAccId] = now;
+
                 Bundle.Msg("player.died", name);
 
-                StyleHUD.Instance.AddPoints(Mathf.RoundToInt(420f * StyleCalculator.Instance.airTime), Bundle.Parse("[green]FRATRICIDE"));
+                if (StyleHUD.Instance && StyleCalculator.Instance)
+                    StyleHUD.Instance.AddPoints(Mathf.RoundToInt(420f * StyleCalculator.Instance.airTime), Bundle.Parse("[green]FRATRICIDE"));
 
                 Gameflow.OnDeath(member);
 
@@ -152,21 +194,27 @@ public static class Networking
             else if (msg.StartsWith("#/b") && uint.TryParse(msg[3..], out uint bid) && lobby.Owner.Id == member.Id)
                 Bundle.Msg("player.banned", Name(bid));
 
-            else if (msg.StartsWith("#/r") && byte.TryParse(msg[3..], out byte rps))
+            else if (msg.StartsWith("#/r") && byte.TryParse(msg[3..], out byte rps) && rps <= 2)
                 Bundle.Msg("emote.roll", name, $"#emote.{rps}");
 
             else if (msg.StartsWith("#/t"))
             {
-                if (member.IsMe)
-                    SamAPI.TryPlay(msg = msg[3..], LocalPlayer.Voice);
+                msg = msg[3..];
+                if (msg.Length > Chat.MAX_LENGTH) msg = msg[..Chat.MAX_LENGTH];
 
-                else if (Entities.TryGetValue(member.GetAccId(), out var e) && e is RemotePlayer p)
-                    SamAPI.TryPlay(msg = msg[3..], p.Voice);
+                if (member.IsMe)
+                    SamAPI.TryPlay(msg, LocalPlayer.Voice);
+
+                else if (Entities.TryGetValue(memberAccId, out var e) && e is RemotePlayer p)
+                    SamAPI.TryPlay(msg, p.Voice);
 
                 UI.Chat.Receive(msg, GetColor(member), name, Chat.TTS_TAG);
             }
             else
+            {
+                if (msg.Length > Chat.MAX_LENGTH) msg = msg[..Chat.MAX_LENGTH];
                 UI.Chat.Receive(msg, GetColor(member), name);
+            }
         };
     }
 
@@ -197,6 +245,7 @@ public static class Networking
     /// <summary> Closes all of the connections and clears the pools. </summary>
     public static void Close()
     {
+        lastDeathMsg.Clear();
         Clear();
         Server.Close();
         Client.Close();
@@ -206,26 +255,53 @@ public static class Networking
     #region tools
 
     /// <summary> Sends the packet to the given connection and updates statistics. </summary>
-    public static void Send(Connection con, Ptr data, int size)
+    public static void Send(P2PConnection con, Ptr data, int size, bool reliable = true)
     {
-        con.SendMessage(data, size);
+        con?.SendMessage(data, size, reliable);
         Stats.SentBs += size;
     }
 
-    /// <summary> Reserves memory for a packet, writes the data there, and then redirects it. </summary>
+    /// <summary> Reserves memory for a reliable packet, writes the data there, redirects it, and frees the slot immediately. </summary>
     public static void Send(PacketType type, int bytesCount = 0, Cons<Writer> data = null, Cons<Ptr, int> packet = null)
     {
-        Writer w = new(Pointers.Reserve(bytesCount = data == null ? 1 : bytesCount + 1));
+        int saved = Pointers.Offset;
+        try
+        {
+            Writer w = new(Pointers.Reserve(bytesCount = data == null ? 1 : bytesCount + 1));
 
-        w.Enum(type);
-        data?.Invoke(w);
+            w.Enum(type);
+            data?.Invoke(w);
 
-        packet ??= Redirect;
-        packet(w.Memory, bytesCount);
+            packet ??= Redirect;
+            packet(w.Memory, bytesCount);
+        }
+        finally
+        {
+            Pointers.Offset = saved;
+        }
+    }
+
+    /// <summary> Sends a high-frequency state packet using UnreliableNoDelay to avoid head-of-line blocking on weak internet. </summary>
+    public static void SendUnreliable(PacketType type, int bytesCount, Cons<Writer> data)
+    {
+        int saved = Pointers.Offset;
+        try
+        {
+            Writer w = new(Pointers.Reserve(bytesCount + 1));
+
+            w.Enum(type);
+            data?.Invoke(w);
+
+            Connections.Each(c => Send(c, w.Memory, bytesCount + 1, false));
+        }
+        finally
+        {
+            Pointers.Offset = saved;
+        }
     }
 
     /// <summary> Forwards the packet to either all of the clients or host. </summary>
-    public static void Redirect(Ptr data, int size) => Connections.Each(c => Send(c, data, size));
+    public static void Redirect(Ptr data, int size) => Connections.Each(c => Send(c, data, size, true));
 
     /// <summary> Returns the team of the given member. </summary>
     public static Team GetTeam(Friend member) => member.IsMe

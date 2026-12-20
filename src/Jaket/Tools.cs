@@ -42,8 +42,8 @@ public static class Tools
     /// <summary> Loads the given scene. </summary>
     public static void LoadScn(string scene) => SceneHelper.LoadScene(scene);
 
-    public static bool IsReal(GameObject obj) => obj.scene.name != null && obj.scene.name != "DontDestroyOnLoad";
-    public static bool IsReal(Component comp) => IsReal(comp.gameObject);
+    public static bool IsReal(GameObject obj) => obj && obj.scene.IsValid() && obj.scene.name != "DontDestroyOnLoad";
+    public static bool IsReal(Component comp) => comp && IsReal(comp.gameObject);
 
     #endregion
     #region build
@@ -131,8 +131,13 @@ public static class Tools
     /// <summary> Returns the event of pressing the button. </summary>
     public static UnityEvent GetClick(GameObject btn)
     {
-        var pointer = btn.GetComponents<MonoBehaviour>()[2]; // so much pain over the private class ControllerPointer
-        return AccessTools.Property(pointer.GetType(), "OnPressed").GetValue(pointer) as UnityEvent;
+        var pointer = btn.GetComponents<MonoBehaviour>().Find(c => c != null && c.GetType().Name == "ControllerPointer");
+        if (pointer == null)
+        {
+            Log.Warning($"[UTIL] ControllerPointer component was not found on '{btn.name}'");
+            return null;
+        }
+        return AccessTools.Property(pointer.GetType(), "OnPressed")?.GetValue(pointer) as UnityEvent;
     }
 
     #endregion
@@ -142,9 +147,10 @@ public static class Tools
     public static int IndexOf<T>(this IEnumerable<T> seq, T obj)
     {
         int index = 0;
+        var cmp = EqualityComparer<T>.Default;
         foreach (var item in seq)
         {
-            if (item.Equals(obj)) return index;
+            if (cmp.Equals(item, obj)) return index;
             index++;
         }
         return -1;

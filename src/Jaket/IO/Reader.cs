@@ -1,5 +1,7 @@
 namespace Jaket.IO;
 
+using System;
+using System.IO;
 using System.Text;
 using UnityEngine;
 
@@ -7,22 +9,34 @@ using Jaket.Content;
 using Jaket.Net;
 
 /// <summary>
-/// Widely used structure that reads both basic and complex data types from unmanaged memory.
-/// Be <b>extremely careful</b> as there is no memory bounds checking. 
+/// Widely used structure that reads both basic and complex data types from unmanaged memory
+/// with bounds checking against the packet length.
 /// </summary>
 public unsafe struct Reader
 {
     /// <summary> Pointer to the beginning of the allocated memory. </summary>
     public readonly Ptr Memory;
+    /// <summary> Total number of readable bytes in the buffer. </summary>
+    public readonly int Length;
     /// <summary> Number of bytes read, sometimes the memory is not fully utilized. </summary>
     public int Position { get; private set; }
+    /// <summary> Number of bytes remaining in the buffer. </summary>
+    public int Remaining => Length - Position;
 
-    /// <summary> Wraps the given memory into a reader. </summary>
-    public Reader(Ptr memory) => Memory = memory;
+    /// <summary> Wraps the given memory region into a bounds-checked reader. </summary>
+    public Reader(Ptr memory, int length)
+    {
+        Memory = memory;
+        Length = Math.Max(0, length);
+        Position = 0;
+    }
 
     /// <summary> Moves the position by the given number of bytes. </summary>
     public void* Inc(int bytesCount)
     {
+        if (Memory == Ptr.Zero || bytesCount < 0 || bytesCount > Length - Position)
+            throw new InvalidDataException($"Packet read out of bounds: need {bytesCount} bytes at {Position}/{Length}");
+
         Position += bytesCount;
         return (Memory + Position - bytesCount).ToPointer();
     }
@@ -64,7 +78,12 @@ public unsafe struct Reader
 
     public void Bytes(byte[] value, int start, int count)
     {
-        for (int i = start; i < start + count; i++) value[i] = *(byte*)Inc(1);
+        if (value == null || start < 0 || count < 0 || start > value.Length - count)
+            throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return;
+
+        byte* src = (byte*)Inc(count);
+        for (int i = 0; i < count; i++) value[start + i] = src[i];
     }
 
     public void Bytes(byte[] value) => Bytes(value, 0, value.Length);
@@ -78,9 +97,24 @@ public unsafe struct Reader
 
     public string String()
     {
-        var bytes = new byte[Byte()];
+        int len = Byte();
+        if (len > Remaining)
+            throw new InvalidDataException($"String length {len} exceeds remaining {Remaining} bytes");
+
+        var bytes = new byte[len];
         Bytes(bytes);
         return Encoding.ASCII.GetString(bytes);
+    }
+
+    public string LongString()
+    {
+        int len = *(ushort*)Inc(2);
+        if (len > Remaining)
+            throw new InvalidDataException($"Long string length {len} exceeds remaining {Remaining} bytes");
+
+        var bytes = new byte[len];
+        Bytes(bytes);
+        return Encoding.UTF8.GetString(bytes);
     }
 
     public Vector3 Vector() => new(Float(), Float(), Float());

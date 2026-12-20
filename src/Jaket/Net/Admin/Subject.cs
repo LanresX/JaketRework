@@ -13,18 +13,21 @@ public class Subject
     /// <summary> These prevent flood of actions. </summary>
     private Ratekeeper
 
-    warns   = new(3f, .02f),
-    packets = new(Networking.TICKS_PER_SECOND * 120f, Networking.TICKS_PER_SECOND * 80f),
-    hitscns = new(64f, 16f),
-    commons = new(12f, 8f);
+    warns       = new(3f, .02f),
+    packets     = new(Networking.TICKS_PER_SECOND * 120f, Networking.TICKS_PER_SECOND * 80f),
+    hitscns     = new(64f, 16f),
+    commons     = new(12f, 8f),
+    coins       = new(16f, 6f),
+    projectiles = new(96f, 40f);
 
     /// <summary> These prevent flood of entities. </summary>
     private Pool
 
-    defpool = new(24),
-    project = new(24),
-    flashes = new(32),
-    harpoon = new(4);
+    defpool  = new(24),
+    coinpool = new(16),
+    project  = new(24),
+    flashes  = new(32),
+    harpoon  = new(4);
 
     public Subject(uint id) => Id = id;
 
@@ -81,6 +84,11 @@ public class Subject
             }
             else Ban("abuse of entities", entity);
         }
+        else if (type == EntityType.Coin)
+        {
+            coinpool.Add(entity);
+            Warn("flood of coins", ref coins);
+        }
         else if (type.IsProjectile())
         {
             if (type == EntityType.Screwdriver)
@@ -89,6 +97,8 @@ public class Subject
                 flashes.Add(entity);
             else
                 project.Add(entity);
+
+            Warn("flood of projectiles", ref projectiles);
         }
     }
 }

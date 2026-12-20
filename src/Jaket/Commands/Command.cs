@@ -1,5 +1,7 @@
 namespace Jaket.Commands;
 
+using System;
+
 /// <summary> Command executable through in-game chat, accepts arguments. </summary>
 public class Command
 {
@@ -24,6 +26,6 @@ public class Command
         if (args == "")
             Handler([]);
         else
-            Handler(args.Split(' '));
+            Handler(args.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 }

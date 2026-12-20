@@ -33,11 +33,11 @@ public abstract class Item : OwnableEntity
 
         if (IsOwner)
         {
-            w.Vector(agent.Position);
-            w.Vector(agent.Rotation);
+            w.Vector(agent ? agent.Position : Vector3.zero);
+            w.Vector(agent ? agent.Rotation : Vector3.zero);
 
-            w.Bool(itemId.pickedUp);
-            w.Bool(itemId.Placed());
+            w.Bool(itemId && itemId.pickedUp);
+            w.Bool(itemId && itemId.Placed());
         }
         else
         {
@@ -65,7 +65,11 @@ public abstract class Item : OwnableEntity
 
     public abstract Vector3 HoldRotation { get; }
 
-    public override void Create() => Assign(Entities.Items.Make(Type, new(posX.Init, posY.Init, posZ.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Items.Make(Type, new(posX.Init, posY.Init, posZ.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -77,37 +81,58 @@ public abstract class Item : OwnableEntity
         OnTransfer = () =>
         {
             player = Owner;
-            if (IsOwner) return;
+            if (IsOwner)
+            {
+                if (rb && (!itemId || (!itemId.pickedUp && !itemId.Placed()))) rb.isKinematic = false;
+                return;
+            }
 
             if (rb) rb.isKinematic = true;
             if (Networking.LocalPlayer.Holding == this)
             {
-                FistControl.Instance.currentPunch.ForceThrow();
-                FistControl.Instance.currentPunch.PlaceHeldObject([], null);
+                Networking.LocalPlayer.Holding = null;
+                var punch = FistControl.Instance?.currentPunch;
+                if (punch)
+                {
+                    punch.ForceThrow();
+                    punch.PlaceHeldObject([], null);
+                }
             }
         };
 
-        itemId.onPickUp ??= new();
-        itemId.onPickUp.onActivate ??= new();
-
-        itemId.onPickUp.onActivate.AddListener(() =>
+        if (itemId)
         {
-            TakeOwnage();
-            Networking.LocalPlayer.Holding = this;
-        });
+            itemId.onPickUp ??= new();
+            itemId.onPickUp.onActivate ??= new();
+
+            itemId.onPickUp.onActivate.AddListener(() =>
+            {
+                TakeOwnage();
+                if (IsOwner) Networking.LocalPlayer.Holding = this;
+            });
+        }
 
         OnTransfer();
     }
 
     public override void Update(float delta)
     {
-        if (IsOwner || player.Value == null || player.Value.Health == 0) return;
+        if (IsOwner)
+        {
+            if (Networking.LocalPlayer.Holding == this && itemId && !itemId.pickedUp)
+                Networking.LocalPlayer.Holding = null;
+            return;
+        }
+        if (!agent || !itemId) return;
 
-        agent.Position = holding ? player.Value.Doll.HoldPosition                        : new(posX.Get(delta),      posY.Get(delta),      posZ.Get(delta)     );
-        agent.Rotation = holding ? player.Value.Doll.HookRoot.eulerAngles + HoldRotation : new(rotX.GetAngle(delta), rotY.GetAngle(delta), rotZ.GetAngle(delta));
+        var doll = player.Value != null && player.Value.Health > 0 ? player.Value.Doll : null;
+        bool useHold = holding && doll != null;
 
-        agent.Scale    = holding == itemId.reverseTransformSettings ? itemId.putDownScale : Vector3.one;
-        itemId.pickedUp= holding;
+        agent.Position = useHold ? doll.HoldPosition                                                       : new(posX.Get(delta),      posY.Get(delta),      posZ.Get(delta)     );
+        agent.Rotation = useHold ? (doll.HookRoot ? doll.HookRoot.eulerAngles : Vector3.zero) + HoldRotation : new(rotX.GetAngle(delta), rotY.GetAngle(delta), rotZ.GetAngle(delta));
+
+        agent.Scale     = useHold == itemId.reverseTransformSettings ? itemId.putDownScale : Vector3.one;
+        itemId.pickedUp = useHold;
 
         if (!placed && itemId.Placed())
         {
@@ -135,11 +160,14 @@ public abstract class Item : OwnableEntity
 
     public override void Killed(Reader r, int left)
     {
+        if (Hidden) return;
         Hidden = true;
-        Dest(agent.gameObject);
+        if (Networking.LocalPlayer.Holding == this) Networking.LocalPlayer.Holding = null;
+        var pos = agent ? agent.Position : Vector3.zero;
+        if (agent) Dest(agent.gameObject);
 
         if (left >= 1 && r.Bool())
-            Physics.OverlapSphere(agent.Position, 5f, 1 << 22).Each(c => c.transform.Find("../ThatExplosionGif")?.gameObject.SetActive(true));
+            Physics.OverlapSphere(pos, 5f, 1 << 22).Each(c => c.transform.Find("../ThatExplosionGif")?.gameObject.SetActive(true));
 
         if (left >= 2 && r.Bool())
             GameAssets.Prefab("p/Environment/HotSand.prefab", p => Inst(p, new(8.25f, -8.25f, 74.25f), null));

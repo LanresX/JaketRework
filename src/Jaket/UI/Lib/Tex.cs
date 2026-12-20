@@ -39,5 +39,8 @@ public static class Tex
     }
 
     /// <summary> Returns the scale of the given sprite. </summary>
-    public static float Scale(Sprite sprite) => sprite == Mask ? 5f : new[] { Fill, Back, Dash, Small, Large, Vert }.Any(s => s == sprite) ? 4f : 1f;
+    public static float Scale(Sprite sprite) =>
+        sprite == null ? 1f :
+        Mask != null && sprite == Mask ? 5f :
+        new[] { Fill, Back, Dash, Small, Large, Vert }.Any(s => s != null && s == sprite) ? 4f : 1f;
 }

@@ -144,7 +144,7 @@ public class Bar : MonoBehaviour
 
     /// <summary> Adds a text button, it opens the profile of the given member. </summary>
     public Button ProfileButton(Friend member, bool full) =>
-        Builder.TextButton(Resolve("Profile", full ? 432f : 384f), Tex.Large, Networking.GetTeam(member).Color(), member.Name, 24, TextAnchor.MiddleCenter, () => SteamFriends.OpenUserOverlay(member.Id, "steamid"));
+        Builder.TextButton(Resolve("Profile", full ? 432f : 384f), Tex.Large, Networking.GetTeam(member).Color(), member.Name, 24, TextAnchor.MiddleCenter, () => { if (SteamClient.IsValid) SteamFriends.OpenUserOverlay(member.Id, "steamid"); });
 
     /// <summary> Adds a button that corresponds to the style of Discord. </summary>
     public Button DiscordButton(string text) =>
@@ -198,8 +198,11 @@ public class Bar : MonoBehaviour
         Builder.Slider(Resolve("Slider", 40f), white, scroll);
 
     /// <summary> Adds a slider, it controls the scroll rect containing the given content. </summary>
-    public Scrollbar Slider(Transform content) =>
-        Builder.Slider(Resolve("Slider", 40f), white, content.GetComponentInParent<ScrollRect>(true));
+    public Scrollbar Slider(Transform content)
+    {
+        var scroll = content ? content.GetComponentInParent<ScrollRect>(true) : null;
+        return scroll ? Builder.Slider(Resolve("Slider", 40f), white, scroll) : null;
+    }
 
     #endregion
     #region scroll

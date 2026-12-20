@@ -63,7 +63,7 @@ public class Spectator : Fragment
 
     public override void Toggle()
     {
-        Content.gameObject.SetActive(Shown = NewMovement.Instance.dead);
+        Content.gameObject.SetActive(Shown = nm && nm.dead);
         DeathTime = Time.time;
 
         if (Shown) info.text = Bundle.Format
@@ -81,6 +81,8 @@ public class Spectator : Fragment
 
     public void UpdateCamera(bool ends)
     {
+        if (!cc || !cc.cam || !nm) return;
+
         var camera = cc.cam.transform;
         var player = nm.dead && Networking.Entities.TryGetValue(LobbyController.MemberId(targetPlayer), out var e) && e is RemotePlayer rp
             ? rp.Position
@@ -102,17 +104,22 @@ public class Spectator : Fragment
         if (Input.GetKeyDown(KeyCode.R) && !Special && !Gameflow.LockRespawn && Time.time - DeathTime >= 1f)
         {
             Content.gameObject.SetActive(Shown = false);
-            Events.Post(StatsManager.Instance.Restart);
+            Events.Post(() => StatsManager.Instance?.Restart());
         }
 
-        rotation += InputManager.Instance.InputSource.Look.ReadValue<Vector2>() * 2f;
+        if (InputManager.Instance != null) rotation += InputManager.Instance.InputSource.Look.ReadValue<Vector2>() * 2f;
         rotation.y = Mathf.Clamp(rotation.y, 1f, 179f);
 
         if (Keybind.SpectNext.Tap()) targetPlayer++;
         if (Keybind.SpectPrev.Tap()) targetPlayer--;
 
-        if (targetPlayer < 0) targetPlayer = LobbyController.Lobby?.MemberCount - 1 ?? 0;
-        if (targetPlayer >= LobbyController.Lobby?.MemberCount) targetPlayer = 0;
+        int memberCount = LobbyController.Lobby?.MemberCount ?? 0;
+        if (memberCount <= 0) targetPlayer = 0;
+        else
+        {
+            if (targetPlayer < 0) targetPlayer = memberCount - 1;
+            if (targetPlayer >= memberCount) targetPlayer = 0;
+        }
     }
 
     public void UpdateAlive()
@@ -122,16 +129,16 @@ public class Spectator : Fragment
 
         if (Scene == "Endless")
         {
-            var rank = nm.GetComponentInChildren<FinalCyberRank>();
-            if (rank.savedTime == 0f) rank.GameOver();
+            var rank = nm ? nm.GetComponentInChildren<FinalCyberRank>() : null;
+            if (rank && rank.savedTime == 0f) rank.GameOver();
         }
-        else if (LobbyController.IsOwner) StatsManager.Instance.Restart();
+        else if (LobbyController.IsOwner) StatsManager.Instance?.Restart();
     }
 
     public void Reset()
     {
         position = new();
-        rotation = new(cc.rotationY, cc.rotationX + 90f);
+        if (cc) rotation = new(cc.rotationY, cc.rotationX + 90f);
         targetPlayer = LobbyController.Lobby?.Members.IndexOf(m => m.IsMe) ?? 0;
     }
 
@@ -144,13 +151,18 @@ public class Spectator : Fragment
 
     [HarmonyPatch(typeof(DeathSequence), nameof(DeathSequence.EndSequence))]
     [HarmonyPostfix]
-    static void Sequence(DeathSequence __instance) => Events.Post(() =>
+    static void Sequence(DeathSequence __instance)
     {
-        __instance.gameObject.SetActive(false);
+        if (LobbyController.Offline) return;
+        Events.Post(() =>
+        {
+            if (!__instance || LobbyController.Offline) return;
+            __instance.gameObject.SetActive(false);
 
-        UI.Spectator.Toggle();
-        UI.Spectator.Reset();
-    });
+            UI.Spectator.Toggle();
+            UI.Spectator.Reset();
+        });
+    }
 
     #endregion
 }

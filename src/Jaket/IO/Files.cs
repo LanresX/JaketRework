@@ -47,7 +47,19 @@ public static class Files
     public static void Delete(string file) => File.Delete(file);
 
     /// <summary> Asynchronously appends the lines to the given file. </summary>
-    public static void Append(string file, IEnumerable<string> lines) => File.AppendAllLinesAsync(file, lines).ContinueWith(_ => Events.Post(Events.InternalFlushFinish));
+    public static void Append(string file, IEnumerable<string> lines)
+    {
+        var snapshot = new List<string>(lines);
+        System.IO.File.AppendAllLinesAsync(file, snapshot).ContinueWith(t =>
+        {
+            if (t.IsFaulted)
+                UnityEngine.Debug.LogError($"[Jaket] Failed to append logs to '{file}': {t.Exception?.GetBaseException()}");
+            Events.Post(Events.InternalFlushFinish);
+        });
+    }
+
+    /// <summary> Synchronously appends the lines to the given file. </summary>
+    public static void AppendSync(string file, IEnumerable<string> lines) => File.AppendAllLines(file, lines);
 
     /// <summary> Synchronously reads all bytes from the given file. </summary>
     public static byte[] ReadBytes(string file) => File.ReadAllBytes(file);
@@ -58,7 +70,7 @@ public static class Files
     /// <summary> Opens a file stream and creates a binary writer. </summary>
     public static void Write(string file, Cons<BinaryWriter> w)
     {
-        using var stream = File.OpenWrite(file);
+        using var stream = File.Create(file);
         w(new BinaryWriter(stream));
     }
 

@@ -63,7 +63,9 @@ public static class UI
     {
         static void Fix() => Events.Post(() =>
         {
-            HudMessageReceiver.Instance.text.font = ModAssets.TmpFont;
+            if (!HudMessageReceiver.Instance) return;
+            if (HudMessageReceiver.Instance.text && ModAssets.TmpFont)
+                HudMessageReceiver.Instance.text.font = ModAssets.TmpFont;
             Component<Canvas>(HudMessageReceiver.Instance.gameObject, c =>
             {
                 c.overrideSorting = true;
@@ -106,8 +108,8 @@ public static class UI
     {
         if (group == MidlGroup && Scene != "Main Menu")
         {
-            OptionsManager.Instance.UnPause();
-            WeaponWheel.Instance.gameObject.SetActive(false);
+            OptionsManager.Instance?.UnPause();
+            if (WeaponWheel.Instance) WeaponWheel.Instance.gameObject.SetActive(false);
         }
         group.Each(f => f.Shown && f != frag, f => f.Toggle());
     }
@@ -120,6 +122,6 @@ public static class UI
             Hide(group, frag);
             shown?.Invoke();
         }
-        Movement.UpdateState();
+        if (Scene != "Main Menu") Movement.UpdateState();
     }
 }

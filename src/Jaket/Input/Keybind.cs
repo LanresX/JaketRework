@@ -44,6 +44,7 @@ public class Keybind
     {
         this.name = name;
         this.defaultKey = key;
+        this.key = key;
     }
 
     /// <summary> Returns formatted name of the keybind. </summary>

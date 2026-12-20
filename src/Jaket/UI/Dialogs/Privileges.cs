@@ -1,5 +1,7 @@
 namespace Jaket.UI.Dialogs;
 
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 using Jaket.Net;
@@ -12,6 +14,9 @@ public class Privileges : Fragment
 {
     /// <summary> Bars displaying their member groups. </summary>
     private Bar lower, upper;
+
+    private static List<string> GetPrivileged() =>
+        new((LobbyConfig.Get("privileged") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     public Privileges(Transform root) : base(root, "Privileges", true)
     {
@@ -43,23 +48,27 @@ public class Privileges : Fragment
         lower.Clear();
         upper.Clear();
 
+        var privileged = GetPrivileged();
         foreach (var level in new Bar[] { lower, upper })
         {
             var upper = level == this.upper;
 
-            if (LobbyController.Lobby?.Members.All(m => LobbyConfig.Privileged.Any(p => p == m.GetAccId().ToString()) != upper) ?? true) continue;
+            if (LobbyController.Lobby?.Members.All(m => privileged.Contains(m.GetAccId().ToString()) != upper) ?? true) continue;
 
             var color = upper ? green : red;
 
             level.Text(upper ? "#privileges.upper" : "#privileges.lower", 24f, 24, color, TextAnchor.MiddleLeft);
 
-            LobbyController.Lobby?.Members.Each(m => LobbyConfig.Privileged.Any(p => p == m.GetAccId().ToString()) == upper, m => level.TextButton(m.Name, color, () =>
+            LobbyController.Lobby?.Members.Each(m => privileged.Contains(m.GetAccId().ToString()) == upper, m => level.TextButton(m.Name, color, () =>
             {
                 if (!LobbyController.IsOwner) return;
+                var id = m.GetAccId().ToString();
+                var current = GetPrivileged();
                 if (upper)
-                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged").Replace(m.GetAccId().ToString(), string.Empty).Replace("  ", string.Empty).Trim());
-                else
-                    LobbyConfig.Set("privileged", LobbyConfig.Get("privileged") + $" {m.GetAccId()}");
+                    current.RemoveAll(p => p == id);
+                else if (!current.Contains(id))
+                    current.Add(id);
+                LobbyConfig.Set("privileged", string.Join(" ", current));
             }));
         }
     }

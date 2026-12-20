@@ -24,9 +24,14 @@ public abstract class Enemy : OwnableEntity
     [HarmonyPrefix]
     static bool Start(EnemyIdentifier __instance)
     {
-        if (Gameflow.Mode.NoCommonEnemies() && !__instance.GetComponent<Agent>()) // TODO somehow skip it for wave enemies
+        if (!__instance) return true;
+        if (Gameflow.Mode.NoCommonEnemies()
+            && !__instance.GetComponent<Agent>()
+            && !__instance.isBoss
+            && !Gameflow.Mode.WaveLikeEnemies()
+            && Scene != "Endless")
         {
-            Imdt(__instance.gameObject);
+            Dest(__instance.gameObject);
             return false;
         }
         return true;

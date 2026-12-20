@@ -21,39 +21,67 @@ public static class Administration
     {
         Events.OnLobbyAction += () =>
         {
-            // y'now, imma just type smth stupid here
-            if (LobbyController.Offline) return;
+            if (LobbyController.Offline)
+            {
+                Privileged = false;
+                Banned.Clear();
+                for (int i = 0; i < subjects.Length; i++) subjects[i] = null;
+                return;
+            }
 
-            subjects.Each(s => s?.Privilege.Update(LobbyConfig.Privileged, s.Id));
+            var privileged = LobbyConfig.Privileged;
+            subjects.Each(s => s?.Privilege.Update(privileged, s.Id));
 
             Banned.Clear();
             LobbyConfig.Banned.Each(s =>
             {
-                if (uint.TryParse(s, out uint id)) Banned.Add(id);
+                if (uint.TryParse(s, out uint id) && !Banned.Contains(id)) Banned.Add(id);
             });
 
-            Privileged = LobbyConfig.Privileged.Any(s => s == AccId.ToString());
+            Privileged = privileged.Any(s => s == AccId.ToString());
         };
 
         Events.OnLobbyEnter += () =>
         {
             for (int i = 0; i < subjects.Length; i++) subjects[i] = null;
+            LobbyController.Lobby?.Members.Each(m => UpsertSubject(m.GetAccId()));
         };
-        Events.OnMemberJoin += m =>
-        {
-            for (int i = 0; i < subjects.Length; i++) if (subjects[i] == null) { subjects[i] = new(m.GetAccId()); return; }
-        };
+        Events.OnMemberJoin += m => UpsertSubject(m.GetAccId());
         Events.OnMemberLeave += m =>
         {
             for (int i = 0; i < subjects.Length; i++) if (subjects[i]?.Id == m.GetAccId()) subjects[i] = null;
         };
     }
 
+    private static void UpsertSubject(uint id)
+    {
+        var privileged = LobbyConfig.Privileged;
+        for (int i = 0; i < subjects.Length; i++)
+        {
+            if (subjects[i]?.Id == id)
+            {
+                subjects[i].Privilege.Update(privileged, id);
+                return;
+            }
+        }
+        for (int i = 0; i < subjects.Length; i++)
+        {
+            if (subjects[i] == null)
+            {
+                var subject = new Subject(id);
+                subject.Privilege.Update(privileged, id);
+                subjects[i] = subject;
+                return;
+            }
+        }
+    }
+
     /// <summary> Bans the given member and closes corresponding connection. </summary>
     public static void Ban(uint id)
     {
+        if (!LobbyController.IsOwner) return;
         Networking.Connections.Each(c => c.UserData == id, c => c.Close());
-        Banned.Add(id);
+        if (!Banned.Contains(id)) Banned.Add(id);
 
         LobbyController.Lobby?.SendChatString("#/b" + id);
         LobbyConfig.Banned = Banned.ConvertAll(i => i.ToString());

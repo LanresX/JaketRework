@@ -17,7 +17,7 @@ public class BundleBuilder
         if (!Directory.Exists(BundleDir)) Directory.CreateDirectory(BundleDir);
 
         // build a bundle for further loading by the mod
-        BuildPipeline.BuildAssetBundles(BundleDir, BuildAssetBundleOptions.None, BuildTarget.StandaloneWindows);
+        BuildPipeline.BuildAssetBundles(BundleDir, BuildAssetBundleOptions.None, BuildTarget.StandaloneWindows64);
     }
 }
 

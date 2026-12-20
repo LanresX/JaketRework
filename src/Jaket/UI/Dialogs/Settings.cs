@@ -26,19 +26,19 @@ public class Settings : Fragment
     public static int FeedColor
     {
         get => pm.GetInt("jaket.feed-color");
-        set => pm.SetInt("jaket.feed-color", value % 3);
+        set => pm.SetInt("jaket.feed-color", ((value % 3) + 3) % 3);
     }
     /// <summary> Color of the knuckleblaster: default, green or red. </summary>
     public static int KnklColor
     {
         get => pm.GetInt("jaket.knkl-color");
-        set => pm.SetInt("jaket.knkl-color", value % 3);
+        set => pm.SetInt("jaket.knkl-color", ((value % 3) + 3) % 3);
     }
     /// <summary> Location of the chat: left, middle or right. </summary>
     public static int ChatLocation
     {
         get => pm.GetInt("jaket.chat-location");
-        set => pm.SetInt("jaket.chat-location", value % 3);
+        set => pm.SetInt("jaket.chat-location", ((value % 3) + 3) % 3);
     }
     /// <summary> Whether the hello message is disabled. </summary>
     public static bool SkipHelloMessage
@@ -73,6 +73,8 @@ public class Settings : Fragment
 
     /// <summary> Buttons that controls the language and colors of the feedbacker and knuckleblaster. </summary>
     private Button lang, feed, knkl, chat;
+    /// <summary> Toggle controlling whether the hello message is skipped. </summary>
+    private Toggle skipMsg;
     /// <summary> Content of the keybind list. </summary>
     private Bar keylist;
 
@@ -91,7 +93,9 @@ public class Settings : Fragment
 
             lang = b.TextButton("", callback: () =>
             {
-                Locale = Bundle.Codes[(Bundle.Codes.IndexOf(Locale) + 1) % Bundle.Codes.Length];
+                int idx = Bundle.Codes.IndexOf(Locale);
+                if (idx < 0) idx = Bundle.Codes.IndexOf("en");
+                Locale = Bundle.Codes[(idx + 1) % Bundle.Codes.Length];
                 Rebuild();
             });
 
@@ -113,7 +117,7 @@ public class Settings : Fragment
                 Rebuild();
             });
 
-            b.Toggle("#settings.skipmsg", b => SkipHelloMessage = b);
+            skipMsg = b.Toggle("#settings.skipmsg", b => SkipHelloMessage = b);
             b.TextButton("#settings.sprays", callback: () => UI.Sprays.Toggle());
         });
         Bar(552f, b =>
@@ -150,7 +154,9 @@ public class Settings : Fragment
             _ => "lobby-tab.default"
         });
 
-        lang.GetComponentInChildren<Text>().text = Bundle.Locales[Bundle.Codes.IndexOf(Locale)];
+        int localeIdx = Bundle.Codes.IndexOf(Locale);
+        if (localeIdx < 0 || localeIdx >= Bundle.Locales.Length) localeIdx = Bundle.Codes.IndexOf("en");
+        lang.GetComponentInChildren<Text>().text = Bundle.Locales[localeIdx];
         feed.GetComponentInChildren<Text>().text = Mode(FeedColor);
         knkl.GetComponentInChildren<Text>().text = Mode(KnklColor);
         chat.GetComponentInChildren<Text>().text = Bundle.Parse($"[i]{ChatLocation switch { 0 => "▪▫▫▫▫", 1 => "▫▫▪▫▫", _ => "▫▫▫▫▪" }}");
@@ -159,7 +165,8 @@ public class Settings : Fragment
         chat.transform.GetChild(0).localPosition = Vector2.down;
 
         // update the toggle of the hello message
-        Content.GetChild(0).GetChild(0).GetChild(7).GetComponent<Toggle>().isOn = SkipHelloMessage;
+        skipMsg.SetIsOnWithoutNotify(SkipHelloMessage);
+        skipMsg.colors = Builder.GetColor(SkipHelloMessage);
 
         // update the colors of the feedbacker and knuckleblaster
         Events.OnHandChange.Fire();
@@ -180,7 +187,8 @@ public class Settings : Fragment
     /// <summary> Resets options. </summary>
     private void ResetGeneral()
     {
-        Locale = Bundle.Codes[Bundle.Loaded];
+        int loadedIdx = Bundle.Loaded >= 0 && Bundle.Loaded < Bundle.Codes.Length ? Bundle.Loaded : Bundle.Codes.IndexOf("en");
+        Locale = Bundle.Codes[loadedIdx];
         pm.DeleteKey("jaket.feed-color");
         pm.DeleteKey("jaket.knkl-color");
         pm.DeleteKey("jaket.chat-location");
@@ -209,26 +217,27 @@ public class Settings : Fragment
     public void RebindUpdate()
     {
         var current = Event.current;
-        if (current.isKey || current.isMouse)
-        {
-            if (current.isMouse && Keybind.Dangerous.Any(b => b == Rebinding)) return;
+        if (current == null || Rebinding == null) return;
+        if (current.type != EventType.KeyDown && current.type != EventType.MouseDown) return;
 
-            Events.Post(() => Rebinding = null);
-            Events.Post(Rebuild);
+        if (current.type == EventType.MouseDown && Keybind.Dangerous.Any(b => b == Rebinding)) return;
 
-            if (current.keyCode == KeyCode.Escape) return;
+        var bind = Rebinding;
+        Rebinding = null;
+        Events.Post(Rebuild);
 
-            var key = current.isKey
-                ? current.keyCode
-                : current.isMouse
-                    ? KeyCode.Mouse0 + current.button
-                    : KeyCode.None;
+        if (current.type == EventType.KeyDown && current.keyCode == KeyCode.Escape) return;
 
-            if (key == KeyCode.None) return;
+        KeyCode key = KeyCode.None;
+        if (current.type == EventType.KeyDown)
+            key = current.keyCode;
+        else if (current.button >= 0 && current.button <= 6)
+            key = KeyCode.Mouse0 + current.button;
 
-            Rebinding.Rebind(key);
-            Rebinding.Save();
-        }
+        if (key == KeyCode.None) return;
+
+        bind.Rebind(key);
+        bind.Save();
     }
 
     #endregion

@@ -20,9 +20,11 @@ public struct Ratekeeper
     /// <summary> Whether the action is kept within the rate limit. </summary>
     public bool Kept()
     {
-        counter = 1f + Mathf.Clamp(counter - rate * (Time.time - last), 0f, limit);
-        last = Time.time;
-        return counter < limit;
+        float now = Time.realtimeSinceStartup;
+        if (last == 0f) last = now;
+        counter = 1f + Mathf.Clamp(counter - rate * (now - last), 0f, limit);
+        last = now;
+        return counter <= limit;
     }
 
     /// <summary> Resets the counter. </summary>

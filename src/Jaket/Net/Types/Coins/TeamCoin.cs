@@ -14,7 +14,7 @@ using static Jaket.UI.Lib.Pal;
 /// <summary> Tangible entity of the coin type. </summary>
 public class TeamCoin : OwnableEntity
 {
-    static Transform cc => CameraController.Instance.transform;
+    static Transform cc => CameraController.Instance ? CameraController.Instance.transform : null;
     static StyleHUD sh => StyleHUD.Instance;
 
     Agent agent;
@@ -58,7 +58,7 @@ public class TeamCoin : OwnableEntity
         WriteOwner(ref w);
 
         if (IsOwner)
-            w.Vector(agent.Position);
+            w.Vector(agent ? agent.Position : Vector3.zero);
         else
             w.Floats(x, y, z);
     }
@@ -73,7 +73,11 @@ public class TeamCoin : OwnableEntity
     #endregion
     #region logic
 
-    public override void Create() => Assign(Entities.Coins.Make(Type, new(x.Init, y.Init, z.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var obj = Entities.Coins.Make(Type, new(x.Init, y.Init, z.Init));
+        if (obj) Assign(obj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -89,15 +93,17 @@ public class TeamCoin : OwnableEntity
         {
             player = Owner;
 
-            rs.Each(r =>
+            rs?.Each(r =>
             {
+                if (!r) return;
                 if (r is TrailRenderer t)
                     t.startColor = team.Color() with { a = .4f };
                 else
-                {
-                    r.material.mainTexture = ModAssets.CoinTexture;
-                    r.material.color = team.Color();
-                }
+                    r.Properties(b =>
+                    {
+                        if (ModAssets.CoinTexture) b.SetTexture("_MainTex", ModAssets.CoinTexture);
+                        b.SetColor("_Color", team.Color());
+                    }, true);
             });
 
             Reset();
@@ -110,7 +116,7 @@ public class TeamCoin : OwnableEntity
 
     public override void Update(float delta)
     {
-        if (IsOwner) return;
+        if (IsOwner || !agent) return;
 
         agent.Position = new(x.Get(delta), y.Get(delta), z.Get(delta));
     }
@@ -130,38 +136,66 @@ public class TeamCoin : OwnableEntity
         }
         else
         {
-            Inst(coin.coinBreak, agent.Position);
-            Dest(agent.gameObject);
+            if (coin && coin.coinBreak && agent) Inst(coin.coinBreak, agent.Position);
+            if (agent) Dest(agent.gameObject);
         }
     }
 
-    public void Beam(params Vector3[] positions) => Inst(coin.refBeam, positions[0]).GetComponents<LineRenderer>().Each(l =>
+    public void Beam(params Vector3[] positions)
     {
-        l.startColor = l.endColor = team.Color();
-        l.SetPositions(positions);
-        l.GetComponent<RevolverBeam>().bodiesPierced = (byte)team;
-    });
+        if (!coin || !coin.refBeam || positions == null || positions.Length == 0) return;
+        Inst(coin.refBeam, positions[0]).GetComponents<LineRenderer>().Each(l =>
+        {
+            l.startColor = l.endColor = team.Color();
+            l.SetPositions(positions);
+            if (l.TryGetComponent(out RevolverBeam rb)) rb.bodiesPierced = (byte)team;
+        });
+    }
+
+    /// <summary> Cached reference to private Streetcleaner.HandleCanisterHit(GameObject). </summary>
+    private static readonly System.Reflection.MethodInfo handleCanisterHit = AccessTools.Method(typeof(Streetcleaner), "HandleCanisterHit", new[] { typeof(GameObject) });
 
     public void Shot(bool punchable)
     {
-        Breakable breakable = null;
-        var eid = target.GetComponentInChildren<EnemyIdentifierIdentifier>()?.eid ?? (breakable = target.GetComponentInChildren<Breakable>()).interruptEnemy;
+        if (!target) return;
 
-        if (punchable && !eid.puppet && !eid.blessed) sh.AddPoints(50, "ultrakill.fistfullofdollar", eid: eid);
-        if (breakable)
+        var breakable = target.GetComponentInChildren<Breakable>();
+        var eid = target.GetComponentInChildren<EnemyIdentifierIdentifier>()?.eid
+            ?? target.GetComponentInParent<EnemyIdentifier>()
+            ?? breakable?.interruptEnemy;
+        if (!eid) return;
+
+        if (punchable && !eid.puppet && !eid.blessed) sh?.AddPoints(50, "ultrakill.fistfullofdollar", eid: eid);
+
+        // Streetcleaner gas canister: trigger exact vanilla instant-kill explosion.
+        if (eid.enemyType == global::EnemyType.Streetcleaner
+            && eid.TryGetComponent(out Streetcleaner sc)
+            && sc.canister
+            && !sc.canisterHit
+            && (target.gameObject == sc.canister || target.IsChildOf(sc.canister.transform)))
+        {
+            handleCanisterHit?.Invoke(sc, new object[] { null });
+            return;
+        }
+
+        if (breakable && !breakable.broken)
         {
             if (breakable.precisionOnly)
             {
-                TimeController.Instance.ParryFlash();
+                TimeController.Instance?.ParryFlash();
                 if (!eid.blessed) eid.Explode(true);
-                sh.AddPoints(100, "ultrakill.interruption", eid: eid);
+                sh?.AddPoints(100, "ultrakill.interruption", eid: eid);
             }
-            breakable.Break();
+            breakable.Break(power);
         }
         else
         {
             eid.hitter = "coin";
-            eid.DeliverDamage(target.gameObject, Vector3.zero, target.position, power, false, 1f);
+            var force = (target.position - (agent ? agent.Position : target.position)).normalized * 10000f;
+            var hitObj = target.GetComponent<EnemyIdentifierIdentifier>()
+                ? target.gameObject
+                : (eid.weakPoint && eid.weakPoint.activeInHierarchy ? eid.weakPoint : target.gameObject);
+            eid.DeliverDamage(hitObj, force, target.position, power, false, 1f);
         }
     }
 
@@ -171,17 +205,20 @@ public class TeamCoin : OwnableEntity
         {
             if (!team.Ally())
             {
+                var head = player.Value?.Doll?.Head;
+                if (!head) return;
+
                 this.beam = beam;
-                target = player.Value.Doll.Head.transform;
+                target = head;
                 isPlayer = true;
                 isEnemy = false;
 
-                agent.StopAllCoroutines();
+                if (agent) agent.StopAllCoroutines();
                 Reflect();
             }
             return;
         }
-        if (!coin.enabled) return;
+        if (!agent || !coin || !coin.enabled) return;
 
         this.beam = beam;
 
@@ -196,6 +233,7 @@ public class TeamCoin : OwnableEntity
 
     public void Reflect()
     {
+        if (!agent) { Kill(); return; }
         if (target && target.TryGetComponent(out Agent a) && a.Patron is TeamCoin c)
         {
             c.chain = chain;
@@ -210,7 +248,7 @@ public class TeamCoin : OwnableEntity
                 if (isEnemy || isPlayer)
                 {
                     Shot(false);
-                    sh.AddPoints(power > 2 ? 50 + (power - 1) * 15 : 50, "ultrakill.ricoshot", count: power - 1);
+                    sh?.AddPoints(power > 2 ? 50 + (power - 1) * 15 : 50, "ultrakill.ricoshot", count: power - 1);
                 }
                 else if (target.TryGetComponent(out Grenade    g)) g.Explode(g.rocket, false, !g.rocket);
                 else if (target.TryGetComponent(out Cannonball b)) b.Explode();
@@ -244,7 +282,7 @@ public class TeamCoin : OwnableEntity
                     int points = rb.ultraRicocheter ? 100 : 50;
                     if (power > 2) points += (power - 1) * 15;
 
-                    sh.AddPoints(points, "ultrakill.ricoshot", rb.sourceWeapon, null, power - 1, prefix);
+                    sh?.AddPoints(points, "ultrakill.ricoshot", rb.sourceWeapon, null, power - 1, prefix);
                 }
             }
         }
@@ -263,26 +301,27 @@ public class TeamCoin : OwnableEntity
         {
             if (IsOwner)
             {
-                agent.StopAllCoroutines();
+                if (agent) agent.StopAllCoroutines();
                 Reflect();
             }
             return;
         }
-        if (!coin.enabled) return;
+        if (!agent || !coin || !coin.enabled) return;
 
+        var cam = cc;
         target = Entities.Coins.FindTarget(this, true, out _, out _);
         Vector3? pos = target
             ? target.position
-            : Entities.Coins.Punchcast(out var hit)
-                ? hit.point - cc.forward
+            : cam && Entities.Coins.Punchcast(out var hit)
+                ? hit.point - cam.forward
                 : null;
 
-        if (pos == null) Kill();
+        if (pos == null) { Kill(); return; }
 
         Bounce();
-        Beam(agent.Position, agent.Position = pos ?? cc.position + cc.forward * 4242f);
+        Beam(agent.Position, agent.Position = pos.Value);
 
-        rs.Each(r => { if (r is TrailRenderer t) t.Clear(); });
+        rs?.Each(r => { if (r is TrailRenderer t) t.Clear(); });
 
         if (target) Shot(true);
         if (power < 5) power++;
@@ -290,7 +329,7 @@ public class TeamCoin : OwnableEntity
 
     public void Bounce()
     {
-        if (Hidden || !coin.enabled) return;
+        if (Hidden || !coin || !coin.enabled) return;
 
         Locked = false;
         TakeOwnage();
@@ -298,29 +337,33 @@ public class TeamCoin : OwnableEntity
         doubled = false;
         Reset();
 
-        rb.velocity = Vector3.zero;
-        rb.AddForce(Vector3.up * 25f, ForceMode.VelocityChange);
+        if (rb)
+        {
+            rb.velocity = Vector3.zero;
+            rb.AddForce(Vector3.up * 25f, ForceMode.VelocityChange);
+        }
 
-        source.Play();
+        if (source) source.Play();
     }
 
     #endregion
     #region state
 
     /// <summary> Transform of the coin used by the corresponding vendor. </summary>
-    public Transform Transform => agent.transform;
+    public Transform Transform => agent ? agent.transform : null;
 
     /// <summary> Resets the state of the coin and restarts a few timers. </summary>
     public void Reset()
     {
-        rb.isKinematic = !IsOwner || Hidden;
-        Dest(effect);
+        if (rb) rb.isKinematic = !IsOwner || Hidden;
+        if (effect) Dest(effect);
+        if (!agent) return;
         agent.StopAllCoroutines();
 
         if (Hidden) return;
 
-        cs.Each(c => c.enabled = false);
-        coin.enabled = false;
+        cs?.Each(c => { if (c) c.enabled = false; });
+        if (coin) coin.enabled = false;
 
         agent.StartCoroutine(CallDelayed(Activate, .1f));
         agent.StartCoroutine(CallDelayed(Double, .35f));
@@ -340,15 +383,16 @@ public class TeamCoin : OwnableEntity
     /// <summary> Activates the coin and colliders. </summary>
     public void Activate()
     {
-        cs.Each(c => c.enabled = true);
-        coin.enabled = true;
+        cs?.Each(c => { if (c) c.enabled = true; });
+        if (coin) coin.enabled = true;
     }
 
     /// <summary> Switches to the doubled state. </summary>
     public void Double()
     {
+        if (!agent || !coin || !coin.flash) return;
         coin.doubled = doubled = true; // punchability is bounded to this field (for some reason)
-        Dest(effect);
+        if (effect) Dest(effect);
         effect = Inst(coin.flash, agent.transform);
         effect.GetComponentsInChildren<SpriteRenderer>().Each(r => r.color = team.Color());
     }
@@ -359,25 +403,37 @@ public class TeamCoin : OwnableEntity
     /// <summary> Switches to the tripled state. </summary>
     public void Triple()
     {
+        if (!agent || !coin || !coin.chargeEffect) return;
         coin.doubled = doubled = true;
-        Dest(effect);
+        if (effect) Dest(effect);
         effect = Inst(coin.chargeEffect, agent.transform);
         effect.GetComponentsInChildren<SpriteRenderer  >(true).Each(Dest);
         effect.GetComponentsInChildren<SpriteController>(true).Each(Dest);
 
-        effect.transform.Find("MuzzleFlash/muzzleflash/Particle System").localScale = Vector3.one * .42f;
-        effect.transform.Find("MuzzleFlash/muzzleflash"                ).gameObject.SetActive(true);
-        var col = effect.GetComponentInChildren<ParticleSystem        >().colorOverLifetime;
-        var mat = effect.GetComponentInChildren<ParticleSystemRenderer>().material;
-        col.color = new(clear, black);
-        mat.color = team.Color();
-        mat.mainTexture = null;
+        var psTr = effect.transform.Find("MuzzleFlash/muzzleflash/Particle System");
+        if (psTr) psTr.localScale = Vector3.one * .42f;
+        var mfTr = effect.transform.Find("MuzzleFlash/muzzleflash");
+        if (mfTr) mfTr.gameObject.SetActive(true);
+        var ps = effect.GetComponentInChildren<ParticleSystem>();
+        if (ps)
+        {
+            var col = ps.colorOverLifetime;
+            col.color = new(clear, black);
+        }
+        var pr = effect.GetComponentInChildren<ParticleSystemRenderer>();
+        if (pr && pr.sharedMaterial)
+        {
+            var mat = pr.material;
+            mat.color = team.Color();
+            mat.mainTexture = null;
+        }
     }
 
     /// <summary> Switches to the quadrupled state. </summary>
     public void Quadruple()
     {
-        Dest(effect);
+        if (!agent || !coin || !coin.enemyFlash) return;
+        if (effect) Dest(effect);
         effect = Inst(coin.enemyFlash, agent.transform);
         effect.GetComponentsInChildren<SpriteRenderer>().Each(r => r.color = team.Color());
         effect.GetComponentsInChildren<Light         >().Each(r => r.color = team.Color());
@@ -400,6 +456,7 @@ public class TeamCoin : OwnableEntity
     {
         if (__instance.TryGetComponent(out Agent a) && a.Patron is TeamCoin c && LayerMaskDefaults.IsMatchingLayer(collision.gameObject.layer, LMD.Environment))
         {
+            if (c.Hidden) return false;
             if (c.IsOwner) c.Kill();
             return false;
         }

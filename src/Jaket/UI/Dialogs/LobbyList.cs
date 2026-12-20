@@ -63,40 +63,51 @@ public class LobbyList : Fragment
         if (lobbies == null) return;
 
         var empty = string.IsNullOrWhiteSpace(search);
-        int count = empty ? lobbies.Length : lobbies.Count(l => l.GetData("name").ToLower().Contains(search));
+        var filtered = new System.Collections.Generic.List<(Lobby lobby, string cleanName)>();
+        for (int i = 0; i < lobbies.Length; i++)
+        {
+            var l = lobbies[i];
+            var clean = " " + Bundle.CutColors(Bundle.CutDanger(l.GetData("name") ?? string.Empty));
+            if (empty || clean.IndexOf(search, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                filtered.Add((l, clean));
+        }
 
         (content.transform as RectTransform).pivot = new(.5f, 1f);
-        (content.transform as RectTransform).sizeDelta = new(856f, count * 48f - 8f);
+        (content.transform as RectTransform).sizeDelta = new(856f, Mathf.Max(0f, filtered.Count * 48f - 8f));
 
-        lobbies.Each(l => empty || l.GetData("name").ToLower().Contains(search), l =>
+        foreach (var (l, clean) in filtered)
         {
-            var name = " " + Bundle.CutColors(l.GetData("name"));
+            var name = clean;
             if (!empty)
             {
-                int s = name.ToLower().IndexOf(search),
-                    e = search.Length + s;
+                int s = name.IndexOf(search, System.StringComparison.OrdinalIgnoreCase),
+                    e = s + search.Length;
 
-                name = Bundle.Parse($"{name[..s]}<color={Orange}>{name[s..e]}</color>{name[e..]}");
+                if (s >= 0 && e <= name.Length)
+                    name = $"{name[..s]}<color={Orange}>{name[s..e]}</color>{name[e..]}";
             }
 
             var cont = content.TextButton(name, align: TextAnchor.MiddleLeft, callback: () => LobbyController.JoinLobby(l));
             var rect = Builder.Rect("Info", cont.transform, Lib.Rect.Fill);
 
             var full = l.MemberCount <= 2 ? Green : l.MemberCount <= 4 ? Orange : Red;
-            var info = $"<color={Gray}>{l.GetData("level")}</color> <color={full}>{l.MemberCount}/{l.MaxMembers}</color> ";
+            var level = Bundle.CutColors(Bundle.CutDanger(l.GetData("level") ?? string.Empty));
+            var info = $"<color={Gray}>{level}</color> <color={full}>{l.MemberCount}/{l.MaxMembers}</color> ";
 
             Builder.Text(rect, info, 24, white, TextAnchor.MiddleRight);
-        });
+        }
     }
 
     public void Refresh()
     {
-        LobbyController.FetchLobbies(l =>
+        if (LobbyController.Fetching) return;
+
+        lobbies = null;
+        Rebuild();
+        LobbyController.FetchLobbies(l => Events.Post(() =>
         {
             lobbies = l;
             Rebuild();
-        });
-        lobbies = null;
-        Rebuild();
+        }));
     }
 }
