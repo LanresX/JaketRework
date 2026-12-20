@@ -1,149 +1,53 @@
-[![Discord](https://img.shields.io/badge/discord-server-5865F2?style=for-the-badge&logoColor=white&logo=discord)](https://discord.gg/USpt3hCBgn)
-[![Stars](https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC)](https://github.com/LanresX/JaketRework)
-[![License](https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge)](https://github.com/LanresX/JaketRework/blob/main/LICENSE)
-[![Version](https://img.shields.io/badge/version-2.1.2-blue?style=for-the-badge)](https://github.com/LanresX/JaketRework/releases)
-[![Boosty](https://img.shields.io/badge/support-boosty-orange?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDJMMiAyMkgyMkwxMiAyWiIgZmlsbD0id2hpdGUiLz4KPC9zdmc+)](https://boosty.to/lanres)
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/Language-English-blue?style=for-the-badge" alt="English"></a>
+  <a href="README.ru.md"><img src="https://img.shields.io/badge/Язык-Русский-red?style=for-the-badge" alt="Русский"></a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/USpt3hCBgn"><img src="https://img.shields.io/badge/discord-server-5865F2?style=for-the-badge&logoColor=white&logo=discord" alt="Discord"></a>
+  <a href="https://github.com/LanresX/JaketRework"><img src="https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC" alt="Stars"></a>
+  <a href="https://github.com/LanresX/JaketRework/blob/main/LICENSE"><img src="https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge" alt="License"></a>
+  <a href="https://github.com/LanresX/JaketRework/releases"><img src="https://img.shields.io/badge/version-2.1.2-blue?style=for-the-badge" alt="Version"></a>
+  <a href="https://boosty.to/lanres"><img src="https://img.shields.io/badge/support-boosty-orange?style=for-the-badge" alt="Boosty"></a>
+</p>
 
 <div align="center">
-  <img src="assets/icon.png" alt="JaketRework Logo" width="200"/>
-  
+  <img src="assets/icon.png" alt="JaketRework Logo" width="180"/>
+
   # JaketRework
-  
-  **Multiplayer mod for ULTRAKILL**
-  
-  *Updated and maintained by [LanresX](https://github.com/LanresX)*
-  
-  [Installation](#installation) • [Features](#features) • [Building](#building) • [Discord](https://discord.gg/USpt3hCBgn)
+
+  Multiplayer mod for ULTRAKILL (Steam Spacewar, AppID `480`).
+  Maintained by [LanresX](https://github.com/LanresX). Based on [Jaket](https://github.com/xzxADIxzx/Join-and-kill-em-together) by xzxADIxzx.
+
+  [Installation](#installation) · [Connecting](#connecting-to-a-lobby) · [Controls](#controls) · [Building](#building-from-source) · [Changelog](#changelog)
 </div>
 
 ---
 
-## 📖 About
+## About
 
-**JaketRework** is an updated version of the original [Jaket](https://github.com/xzxADIxzx/Join-and-kill-em-together) multiplayer mod for ULTRAKILL, maintained and updated for compatibility with the latest game versions.
+JaketRework keeps the original Jaket multiplayer mod working on current ULTRAKILL builds (`Unity 2022.3.29f1`). It adds Steam lobbies, co-op campaign, versus modes, and synchronization for players, combat, items, enemies, doors, and altars.
 
-This mod brings full multiplayer functionality to ULTRAKILL, featuring cooperative campaign, competitive versus modes, and comprehensive synchronization of players, enemies, bosses, and game mechanics.
+This build routes Steam networking through **Spacewar (AppID `480`)**. Steam must be running, and every player in the lobby should run the same version of the mod.
 
-### What's New in JaketRework?
+## Installation
 
-- ✅ **Updated for latest ULTRAKILL** (Unity 2022.3.29f1)
-- ✅ **Fixed all compatibility issues** with modern game versions
-- ✅ **Active maintenance** and bug fixes
-- ✅ **All original Jaket features** preserved and working
-- ✅ **Welcome messages** from the developer
-- ✅ **Updated branding** and documentation
+### Option 1: Thunderstore Mod Manager / r2modman
 
----
+1. Install **BepInExPack** in your ULTRAKILL profile.
+2. Remove or disable any older copy of Jaket or JaketRework.
+3. Download the latest archive from [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-Thunderstore-2.1.2.zip` or `JaketRework-Spacewar.zip`).
+4. In the mod manager, go to **Settings → Profile → Import local mod** and select the archive.
+5. Make sure Steam is running, then click **Start modded**.
 
-## ✨ Features
+### Option 2: Manual installation
 
-### 🎮 Steam Integration
-- **Create lobbies** - Public, friends-only, or private
-- **Invite friends** - Using Steam overlay or lobby codes
-- **Rich presence** - See what your friends are playing
-- **Lobby settings** - Customize rules and gameplay options
+1. Download **BepInEx 5 (x64, 5.4.21 or newer)** from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases), extract it into your `ULTRAKILL` folder, run the game once, and close it.
+2. Delete any old standalone `JaketRework.dll` left directly inside `BepInEx\plugins\`, as well as any old `Jaket` folder.
+3. Create the directory `ULTRAKILL\BepInEx\plugins\JaketRework\`.
+4. Extract all contents of the release archive into that directory so `assets.bundle` and `bundles\` sit next to `JaketRework.dll`:
 
-### 🖥️ User Interface
-- **Lobby configuration** - Full control over multiplayer settings
-- **Player list** - See who's in your game (Press **F2**)
-- **Settings menu** - Customize your experience (Press **F3**)
-- **Map indicators** - Find other players easily
-- **Lobby browser** - Discover and join public games
-- **In-game chat** - Communicate with other players (Press **Enter**)
-
-### 👥 Player Interaction
-- **Multiple teams** - Up to 5 teams for co-op or versus
-- **Various gamemodes** - Cooperative campaign, versus, Arms Race, and more
-- **Emote wheel** - Express yourself with emotes
-- **Pointers** - Guide teammates in the right direction
-- **Custom sprays** - Upload and display your own images
-- **TTS support** - Sam TTS Engine via `/tts` command
-- **Extended coin mechanics** - Enhanced coin interactions
-- **Voting system** - Skip cutscenes or choose dialog options together
-
-### 🔄 Full Synchronization
-- **Players** - Weapons, colors, arms, hook, animations, particles, explosions, head rotation
-- **Combat** - All hitscans from players and enemies
-- **Projectiles** - Nails, sawblades, rockets, and more
-- **Items** - Torches, skulls, plushies, and other objects
-- **Mission events** - All actions and triggers during levels
-- **Enemies** - Full enemy behavior and AI
-- **Bosses** - Unique boss attacks and mechanics
-- **Cyber Grind** - Complete wave synchronization
-- **Fishing level** - Fishing mechanics and catches
-
-### 🎨 Custom Content
-- **New plushies** - V2, V3, and Jaket developer plushies
-- **Custom artwork** - New art for special levels
-- **Character customization** - Personalize your appearance
-
-### 🌍 Multilingual Support
-JaketRework is available in 9 languages:
-- 🇵🇹 Portuguese (Poyozit)
-- 🇬🇧 English (xzxADIxzx)
-- 🇵🇭 Filipino (Fraku)
-- 🇫🇷 French (Theoyeah)
-- 🇩🇪 German (Doomguy)
-- 🇮🇹 Italian (Fenicemaster & sSAR)
-- 🇵🇱 Polish (Becon)
-- 🇷🇺 Russian (xzxADIxzx)
-- 🇪🇸 Spanish (NotPhobos)
-- 🇺🇦 Ukrainian (Sowler)
-
----
-
-## 🎯 Version Compatibility
-
-| Component | Version | Notes |
-|-----------|---------|-------|
-| **JaketRework** | 2.1.2 | Current release |
-| **ULTRAKILL** | Latest | Unity 2022.3.29f1 |
-| **BepInEx** | 5.4.21+ | Tested with 5.4.23.4 |
-| **Unity** | 2022.3.29 | Game engine version |
-
-This version is actively maintained and updated for the latest ULTRAKILL releases. If you experience issues, ensure your game and BepInEx are up to date.
-
----
-
-## 📥 Installation
-
-### Download from GitHub
-
-1. **Download the latest release**
-   - Go to [Releases](https://github.com/LanresX/JaketRework/releases)
-   - Download `JaketRework-2.1.0.zip`
-
-2. **Extract the archive**
-   - You'll get a `JaketRework` folder
-
-3. **Install to ULTRAKILL**
-   - Copy the entire `JaketRework` folder
-   - Paste into: `ULTRAKILL\BepInEx\plugins\`
-   - Final path: `ULTRAKILL\BepInEx\plugins\JaketRework\`
-
-4. **Launch the game**
-   - Press **F1** in main menu to open lobby tab
-   - You're ready to play!
-
-### Prerequisites
-
-Before installing JaketRework, you need:
-
-**BepInEx 5.4.21 or higher**
-1. Download from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases)
-2. Extract to your ULTRAKILL folder
-3. Run the game once to initialize BepInEx
-4. Close the game
-
-**Verify BepInEx Installation:**
-- Check that `ULTRAKILL\BepInEx\` folder exists
-- Check that `ULTRAKILL\BepInEx\LogOutput.log` was created after first launch
-
-### Folder Structure
-
-After installation, your folder should look like this:
-
-```
+```text
 ULTRAKILL\
 └── BepInEx\
     └── plugins\
@@ -159,40 +63,38 @@ ULTRAKILL\
                 └── ... (9 language files)
 ```
 
-### Verify Installation
+5. Open Steam, then launch **`ULTRAKILL.exe` directly** instead of pressing Play in Steam.
 
-After launching ULTRAKILL:
+### Verify installation
 
-1. **Check BepInEx log** at `ULTRAKILL\BepInEx\LogOutput.log`
-   - Should see: `Loading [JaketRework 2.1.0]`
-   - Should see: `[INIT] JaketRework has been initialized`
+After launch, check `ULTRAKILL\BepInEx\LogOutput.log` for:
 
-2. **In main menu:**
-   - WARNING message about JaketRework should appear
-   - Press **F1** to open lobby tab
+```text
+Loading [JaketRework 2.1.2]
+[INIT] JaketRework has been initialized
+```
 
-3. **Load any level:**
-   - Welcome message from LanresX should appear in chat
+Press **F1** in the main menu to open the lobby tab. After loading a level, a welcome message appears in chat.
 
-### Troubleshooting
+## Connecting to a lobby
 
-**"OH NO" appears everywhere**
-- Language files not loading
-- Solution: Ensure `bundles\` folder with `.properties` files exists inside `JaketRework\` folder
+1. Open Steam before launching ULTRAKILL on every PC.
+2. **Host:**
+   - Open the lobby tab (**F1**) and click **Create a Lobby**.
+   - Set visibility to **Public** or **Friends Only**, or copy the lobby code / invite via Steam.
+3. **Client:**
+   - Join via **Browse Public Lobbies**, **Join by Code**, or a Steam invite.
+   - The client automatically loads the host's current level.
 
-**Mod doesn't load**
-- BepInEx not installed correctly
-- Solution: Verify BepInEx installation, check `LogOutput.log` for errors
+## Troubleshooting
 
-**Game crashes**
-- Mod conflicts
-- Solution: Remove old "Jaket" folder if it exists, try with only JaketRework installed
+- **Steam shows ULTRAKILL instead of Spacewar:** Launch the game via `ULTRAKILL.exe` or your mod manager (**Start modded**), not Steam's Play button. If `steam_appid.txt` exists next to `ULTRAKILL.exe` and contains `1229490`, change it to `480` or delete the file.
+- **`OH NO` appears in UI text:** The `bundles\` folder with `.properties` files is missing next to `JaketRework.dll`.
+- **Mod does not load:** Check that BepInEx 5 x64 is installed and review `ULTRAKILL\BepInEx\LogOutput.log` for errors.
+- **Crashes on startup or join:** Remove old `Jaket` folders and verify all players run `2.1.2`.
+- **Reporting network bugs:** Attach the latest log from `ULTRAKILL\BepInEx\plugins\JaketRework\logs\` (records `[LOBY]`, `[NET]`, `[SERVER]`, `[CLIENT]`, and `[STEAM-NET]` events).
 
-For more help, join the [Discord server](https://discord.gg/USpt3hCBgn).
-
----
-
-## 🎮 Controls
+## Controls
 
 | Key | Action |
 |-----|--------|
@@ -200,168 +102,81 @@ For more help, join the [Discord server](https://discord.gg/USpt3hCBgn).
 | **F2** | Open player list |
 | **F3** | Open settings |
 | **Enter** | Open chat |
-| **/** | Commands (type `/help` for list) |
+| `/` | Run chat command (type `/help` for the list) |
 
----
+## Features
 
-## 🔨 Building from Source
+- **Steam lobbies & P2P:** Public, friends-only, and private lobbies, Steam invites, lobby codes, public lobby browser, and Rich Presence.
+- **Modes & teams:** Up to 5 teams, co-op campaign, versus, Arena, Arms Race, Paint the World, Hide and Seek, Boss Rush, and Hardcore.
+- **Player interaction:** Chat, emote wheel, map pings, player indicators, custom PNG/JPEG sprays (max 512 KB, dimension-checked), SAM TTS (`/tts`), and character cosmetics.
+- **World & combat sync:** Player movement, weapons, colors, arms, hook, animations, hitscans, projectiles (nails, sawblades, rockets, cannonballs, screwdriver), coins, items (skulls, torches, fish, plushies), enemies, doors (`DoorSync`), altars (`AltarSync`), and optional AngryLevelLoader custom levels.
+- **Languages:** 9 bundled `.properties` files (English, Russian, Ukrainian, Polish, Italian, German, French, Filipino, Brazilian Portuguese). Missing keys and Spanish fall back to English automatically.
 
-Want to compile JaketRework yourself? Here's how!
+*(Note: legacy Cyber Grind wave sync patches are currently disabled in the codebase.)*
 
-### Prerequisites
+## Compatibility
 
-- **.NET SDK 8.0 or higher** - [Download](https://dotnet.microsoft.com/download)
-- **Git** - For cloning the repository
-- **ULTRAKILL** - Installed via Steam
-- **BepInEx 5.4.21+** - Installed in your ULTRAKILL directory
+| Component | Version | Notes |
+|-----------|---------|-------|
+| JaketRework | `2.1.2` | Current release |
+| ULTRAKILL | Latest | Unity `2022.3.29f1` |
+| BepInEx | `5.4.21+` | Tested on `5.4.23.4` (x64) |
+| Unity | `2022.3.29f1` | Game runtime |
 
-**Note:** You only need this if you want to modify the mod or build from source. Regular users should use the [installation instructions](#installation) above.
+## Building from source
 
-### Quick Build
+Requires **.NET SDK 8.0+**, **Git**, **ULTRAKILL** (Steam), and **BepInEx 5.4.21+**.
 
-1. **Clone the repository**
+1. Clone the repository:
    ```bash
    git clone https://github.com/LanresX/JaketRework.git
    cd JaketRework
    ```
-
-2. **Configure game path**
-   
-   Edit `Path.props` and set your ULTRAKILL installation path:
+2. Set your game directory in `Path.props` using forward slashes:
    ```xml
-   <PropertyGroup>
-     <GamePath>C:/Program Files (x86)/Steam/steamapps/common/ULTRAKILL</GamePath>
-   </PropertyGroup>
+   <GamePath>C:/Program Files (x86)/Steam/steamapps/common/ULTRAKILL</GamePath>
    ```
-   **Important:** Use forward slashes `/` even on Windows!
-
-3. **Build the project**
+3. Build Release:
    ```bash
-   dotnet build
+   dotnet build Jaket.csproj -c Release
    ```
-   Or use the build script:
-   ```bash
-   ./build.sh -ri
-   ```
+4. Copy `bin/Release/netstandard2.1/JaketRework.dll`, `assets/assets.bundle`, `assets/icon.png`, `manifest.json`, `README.md`, and `assets/bundles/` into `ULTRAKILL/BepInEx/plugins/JaketRework/`.
 
-4. **Locate the output files**
-   - `JaketRework.dll` → `bin/Debug/netstandard2.1/`
-   - `assets.bundle` → `assets/`
-   - `icon.png` → `assets/`
-   - `*.properties` → `assets/bundles/`
-   - `manifest.json` → root folder
+## Changelog
 
-5. **Deploy to game**
-   
-   Copy all files to `ULTRAKILL/BepInEx/plugins/JaketRework/`
-   
-   Or use the build script:
-   ```bash
-   ./build.sh -rid "C:/Program Files (x86)/Steam/steamapps/common/ULTRAKILL/BepInEx/plugins/JaketRework"
-   ```
+### 2.1.2 (2026-12-20)
+- Added `EnemySync`, `DoorSync`, `AltarSync`, `P2PConnection`, `SpacewarPatch`, and `AngryCompat`.
+- Added bounds checking to packet `Reader`/`Writer`, fixed `Entity` hijack checks, capped spray allocations, and validated PNG/JPEG headers before decoding.
+- Moved Addressables and Steam lobby async callbacks onto the Unity main thread and made `Events.Tasks` and `Log` thread-safe.
+- Fixed projectile, player, coin, item, hitscan, melee PvP, and `Gameflow` / `World` bugs (including `DivideByZeroException` in `HealOnKill` and host handling in Arms Race).
+- Fixed duplicate `gameconfig.briefs.No7` keys in Italian, Polish, and Ukrainian bundles, cleared broken German format strings, and added English fallback in `Bundle.Load()`.
+- Fixed UI rebinding, privilege editing, lobby search, and SAM TTS bounds/audio cleanup.
+- Pointed the update checker at `LanresX/JaketRework` and disabled `Version.DEBUG`.
 
-### Build Configurations
+### 2.1.1
+- Fixed false positives in the incompatible-mods check (ignored BepInEx system plugins).
+- Added null checks in `Server.Update` and `Client.Update`.
 
-- **Debug** - For development with debug symbols
-- **Release** - Optimized build for distribution
+### 2.1.0 (2026-03-05)
+- Updated Jaket for Unity `2022.3.29f1` and modern ULTRAKILL APIs.
+- Rebranded the project as JaketRework under LanresX.
 
-```bash
-dotnet build -c Release
-```
+## Credits
 
-### Troubleshooting Build Issues
+- **JaketRework maintainer:** [LanresX](https://github.com/LanresX) (Discord: `@lanres`)
+- **Original Jaket author:** [xzxADIxzx](https://github.com/xzxADIxzx)
+- **Original contributors:** Sowler, Fumboy, Rey Hunter, Ardub, Kekson1a, Atlas
+- **Translators:** Poyozito (Portuguese), Fraku (Filipino), Theoyeah (French), Doomguy (German), Fenicemaster & sSAR (Italian), Becon (Polish), xzxADIxzx (Russian), NotPhobos (Spanish), Repenkos & Sowler (Ukrainian)
 
-For detailed build instructions and troubleshooting, see [BUILD.md](BUILD.md).
+## Links & support
 
-Common issues:
-- **Missing references** - Ensure ULTRAKILL and BepInEx are installed
-- **Wrong Unity version** - Check that game path in `Path.props` is correct
-- **Build errors** - Check `build-errors.txt` for details
+- **GitHub:** https://github.com/LanresX/JaketRework
+- **Issues & Discussions:** [Issues](https://github.com/LanresX/JaketRework/issues) · [Discussions](https://github.com/LanresX/JaketRework/discussions)
+- **Discord:** https://discord.gg/USpt3hCBgn
+- **Support LanresX:** [Boosty](https://boosty.to/lanres)
+- **Support original Jaket author:** [Buy Me a Coffee](https://buymeacoffee.com/adithedev) · [PayPal](https://www.paypal.com/donate/?hosted_button_id=7CW4FQWVBHQVS)
+- **Original repository:** https://github.com/xzxADIxzx/Join-and-kill-em-together
 
----
+## License
 
-## 📝 Changelog
-
-### [2.1.0] - 2026-03-05
-
-**Updated by LanresX**
-
-- ✅ Updated for latest ULTRAKILL version (Unity 2022.3.29f1)
-- ✅ Fixed all compilation errors and compatibility issues
-- ✅ Updated all deprecated APIs to modern equivalents
-- ✅ Added welcome message with LanresX credit
-- ✅ Updated branding to JaketRework
-- ✅ Improved documentation and installation guides
-- ✅ Fixed language file loading issues
-- ✅ All features from original Jaket preserved and working
-
-For full changelog history, see [CHANGELOG.md](CHANGELOG.md).
-
----
-
-## 👥 Credits
-
-### JaketRework
-- **Maintainer & Updates:** [LanresX](https://github.com/LanresX)
-
-### Original Jaket
-- **Original Author:** [xzxADIxzx](https://github.com/xzxADIxzx)
-- **Contributors:** Sowler, Fumboy, Rey Hunter, Ardub, Kekson1a, Atlas
-
-### Translations
-- **Portuguese:** Poyozito
-- **Filipino:** Fraku
-- **French:** Theoyeah
-- **German:** Doomguy
-- **Italian:** Fenicemaster, sSAR
-- **Polish:** Becon
-- **Russian:** xzxADIxzx
-- **Spanish:** NotPhobos
-- **Ukrainian:** Repenkos, Sowler
-
----
-
-## 💖 Sponsor this Project
-
-Support the development of JaketRework:
-
-- **☕ Buy me a coffee:** [buymeacoffee.com/adithedev](https://buymeacoffee.com/adithedev) (Original Jaket)
-- **💰 Support LanresX:** [boosty.to/lanres](https://boosty.to/lanres) (JaketRework maintainer)
-- **💵 PayPal:** [paypal.com/donate](https://www.paypal.com/donate/?hosted_button_id=7CW4FQWVBHQVS) (Original Jaket)
-
----
-
-## 🔗 Links
-
-- **GitHub Repository:** https://github.com/LanresX/JaketRework
-- **Discord Server:** https://discord.gg/USpt3hCBgn
-- **Reworker's Discord:** @lanres
-- **Original Jaket:** https://github.com/xzxADIxzx/Join-and-kill-em-together
-
----
-
-## 📜 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 💬 Support
-
-Need help? Have questions?
-
-- **Discord:** Join our [Discord server](https://discord.gg/USpt3hCBgn)
-- **Issues:** Report bugs on [GitHub Issues](https://github.com/LanresX/JaketRework/issues)
-- **Discussions:** Ask questions in [GitHub Discussions](https://github.com/LanresX/JaketRework/discussions)
-
----
-
-<div align="center">
-  
-  **Enjoy the multiplayer experience!** 🚀
-  
-  *If you like JaketRework, consider giving it a ⭐ on GitHub!*
-  
-  Made with ❤️ by the ULTRAKILL community
-  
-</div>
+MIT License. See [LICENSE](LICENSE).
