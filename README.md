@@ -163,7 +163,7 @@ Requires **.NET SDK 8.0+**, **Git**, **ULTRAKILL** (Steam), and **BepInEx 5.4.21
 
 ## Credits
 
-- **JaketRework maintainer:** [LanresX](https://github.com/LanresX) (Discord: `@lanres`)
+- **JaketRework maintainer:** [LanresX](https://github.com/LanresX) (Discord: `@lanres2`)
 - **Original Jaket author:** [xzxADIxzx](https://github.com/xzxADIxzx)
 - **Original contributors:** Sowler, Fumboy, Rey Hunter, Ardub, Kekson1a, Atlas
 - **Translators:** Poyozito (Portuguese), Fraku (Filipino), Theoyeah (French), Doomguy (German), Fenicemaster & sSAR (Italian), Becon (Polish), xzxADIxzx (Russian), NotPhobos (Spanish), Repenkos & Sowler (Ukrainian)

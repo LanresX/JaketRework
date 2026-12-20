@@ -163,7 +163,7 @@ Loading [JaketRework 2.1.2]
 
 ## Авторы и переводы
 
-- **Поддержка JaketRework:** [LanresX](https://github.com/LanresX) (Discord: `@lanres`)
+- **Поддержка JaketRework:** [LanresX](https://github.com/LanresX) (Discord: `@lanres2`)
 - **Автор оригинального Jaket:** [xzxADIxzx](https://github.com/xzxADIxzx)
 - **Участники оригинала:** Sowler, Fumboy, Rey Hunter, Ardub, Kekson1a, Atlas
 - **Переводчики:** Poyozito (португальский), Fraku (филиппинский), Theoyeah (французский), Doomguy (немецкий), Fenicemaster и sSAR (итальянский), Becon (польский), xzxADIxzx (русский), NotPhobos (испанский), Repenkos и Sowler (украинский)
