@@ -41,11 +41,14 @@ JaketRework is an updated version of the popular Jaket multiplayer mod, ported t
 
 ---
 
-## What's New in 2.1.1
+## What's New in 2.1.2
 
-- Fixed "incompatible mods" false positive error
-- Fixed NullReferenceException crashes
-- Improved stability
+- Added enemy, door, altar, P2P session, and AngryLevelLoader sync improvements
+- Fixed critical networking bounds checks, entity hijack, spray OOM/header validation, and main-thread async crashes
+- Fixed Rocket/Screwdriver/Cannon/TeamCoin/Doll/RemotePlayer/Hitscan/Item/Gameflow/World bugs
+- Fixed UI rebinding, privilege editing, lobby search, and localization bundles (IT/PL/UK/DE + English fallback)
+- Fixed SAM TTS overflow, rendering bounds, and audio cleanup
+- Switched update checker to `LanresX/JaketRework` and disabled debug beta flag
 
 ---
 

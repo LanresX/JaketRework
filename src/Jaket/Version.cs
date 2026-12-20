@@ -10,9 +10,9 @@ using Jaket.Assets;
 public static class Version
 {
     /// <summary> Current version of the project. </summary>
-    public const string CURRENT = "2.1.1";
+    public const string CURRENT = "2.1.2";
     /// <summary> Whether current build is debug. </summary>
-    public const bool DEBUG = true;
+    public const bool DEBUG = false;
 
     /// <summary> Repository of the project to fetch the data from. </summary>
     public const string REPO = "LanresX/JaketRework";

@@ -6,7 +6,7 @@
 
     <AssemblyName>JaketRework</AssemblyName>
     <Description>Multikill is still in development, so I made my own multiplayer mod for Ultrakill</Description>
-    <Version>2.1.1</Version>
+    <Version>2.1.2</Version>
 
     <RestoreAdditionalProjectSources>
       https://api.nuget.org/v3/index.json;

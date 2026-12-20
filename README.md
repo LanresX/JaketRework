@@ -1,7 +1,7 @@
 [![Discord](https://img.shields.io/badge/discord-server-5865F2?style=for-the-badge&logoColor=white&logo=discord)](https://discord.gg/USpt3hCBgn)
 [![Stars](https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC)](https://github.com/LanresX/JaketRework)
 [![License](https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge)](https://github.com/LanresX/JaketRework/blob/main/LICENSE)
-[![Version](https://img.shields.io/badge/version-2.1.1-blue?style=for-the-badge)](https://github.com/LanresX/JaketRework/releases)
+[![Version](https://img.shields.io/badge/version-2.1.2-blue?style=for-the-badge)](https://github.com/LanresX/JaketRework/releases)
 [![Boosty](https://img.shields.io/badge/support-boosty-orange?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDJMMiAyMkgyMkwxMiAyWiIgZmlsbD0id2hpdGUiLz4KPC9zdmc+)](https://boosty.to/lanres)
 
 <div align="center">
@@ -96,7 +96,7 @@ JaketRework is available in 9 languages:
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| **JaketRework** | 2.1.1 | Current release |
+| **JaketRework** | 2.1.2 | Current release |
 | **ULTRAKILL** | Latest | Unity 2022.3.29f1 |
 | **BepInEx** | 5.4.21+ | Tested with 5.4.23.4 |
 | **Unity** | 2022.3.29 | Game engine version |
