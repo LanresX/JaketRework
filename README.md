@@ -88,7 +88,7 @@ Press **F1** in the main menu to open the lobby tab. After loading a level, a we
 
 ## Troubleshooting
 
-- **Steam shows ULTRAKILL instead of Spacewar:** Launch the game via `ULTRAKILL.exe` or your mod manager (**Start modded**), not Steam's Play button. If `steam_appid.txt` exists next to `ULTRAKILL.exe` and contains `1229490`, change it to `480` or delete the file.
+- **Steam shows ULTRAKILL instead of Spacewar:** Launch the game via `ULTRAKILL.exe` or your mod manager (**Start modded**), not Steam's Play button.
 - **`OH NO` appears in UI text:** The `bundles\` folder with `.properties` files is missing next to `JaketRework.dll`.
 - **Mod does not load:** Check that BepInEx 5 x64 is installed and review `ULTRAKILL\BepInEx\LogOutput.log` for errors.
 - **Crashes on startup or join:** Remove old `Jaket` folders and verify all players run `2.1.3`.
