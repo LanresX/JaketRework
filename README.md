@@ -7,7 +7,7 @@
   <a href="https://discord.gg/USpt3hCBgn"><img src="https://img.shields.io/badge/discord-server-5865F2?style=for-the-badge&logoColor=white&logo=discord" alt="Discord"></a>
   <a href="https://github.com/LanresX/JaketRework"><img src="https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC" alt="Stars"></a>
   <a href="https://github.com/LanresX/JaketRework/blob/main/LICENSE"><img src="https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge" alt="License"></a>
-  <a href="https://github.com/LanresX/JaketRework/releases"><img src="https://img.shields.io/badge/version-2.1.2-blue?style=for-the-badge" alt="Version"></a>
+  <a href="https://github.com/LanresX/JaketRework/releases"><img src="https://img.shields.io/badge/version-2.1.3-blue?style=for-the-badge" alt="Version"></a>
   <a href="https://boosty.to/lanres"><img src="https://img.shields.io/badge/support-boosty-orange?style=for-the-badge" alt="Boosty"></a>
 </p>
 
@@ -36,7 +36,7 @@ Networking runs through Spacewar (so players on pirated copies can join). Steam 
 
 1. Install **BepInExPack** in your ULTRAKILL profile.
 2. Remove or disable any older copy of Jaket or JaketRework.
-3. Download the latest archive from [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.2.zip`).
+3. Download the latest archive from [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.3.zip`).
 4. In the mod manager, go to **Settings → Profile → Import local mod** and select the archive.
 5. Make sure Steam is running, then click **Start modded**.
 
@@ -70,7 +70,7 @@ ULTRAKILL\
 After launch, check `ULTRAKILL\BepInEx\LogOutput.log` for:
 
 ```text
-Loading [JaketRework 2.1.2]
+Loading [JaketRework 2.1.3]
 [INIT] JaketRework has been initialized
 ```
 
@@ -91,7 +91,7 @@ Press **F1** in the main menu to open the lobby tab. After loading a level, a we
 - **Steam shows ULTRAKILL instead of Spacewar:** Launch the game via `ULTRAKILL.exe` or your mod manager (**Start modded**), not Steam's Play button. If `steam_appid.txt` exists next to `ULTRAKILL.exe` and contains `1229490`, change it to `480` or delete the file.
 - **`OH NO` appears in UI text:** The `bundles\` folder with `.properties` files is missing next to `JaketRework.dll`.
 - **Mod does not load:** Check that BepInEx 5 x64 is installed and review `ULTRAKILL\BepInEx\LogOutput.log` for errors.
-- **Crashes on startup or join:** Remove old `Jaket` folders and verify all players run `2.1.2`.
+- **Crashes on startup or join:** Remove old `Jaket` folders and verify all players run `2.1.3`.
 - **Reporting network bugs:** Attach the latest log from `ULTRAKILL\BepInEx\plugins\JaketRework\logs\` (records `[LOBY]`, `[NET]`, `[SERVER]`, `[CLIENT]`, and `[STEAM-NET]` events).
 
 ## Controls
@@ -109,16 +109,14 @@ Press **F1** in the main menu to open the lobby tab. After loading a level, a we
 - **Steam lobbies & P2P:** Public, friends-only, and private lobbies, Steam invites, lobby codes, public lobby browser, and Rich Presence.
 - **Modes & teams:** Up to 5 teams, co-op campaign, versus, Arena, Arms Race, Paint the World, Hide and Seek, Boss Rush, and Hardcore.
 - **Player interaction:** Chat, emote wheel, map pings, player indicators, custom PNG/JPEG sprays (max 512 KB, dimension-checked), SAM TTS (`/tts`), and character cosmetics.
-- **World & combat sync:** Player movement, weapons, colors, arms, hook, animations, hitscans, projectiles (nails, sawblades, rockets, cannonballs, screwdriver), coins, items (skulls, torches, fish, plushies), enemies, doors (`DoorSync`), altars (`AltarSync`), and optional AngryLevelLoader custom levels.
+- **World & combat sync:** Player movement, weapons, colors, arms, hook, animations, hitscans, projectiles (nails, sawblades, rockets, cannonballs, screwdriver), coins, items (skulls, torches, fish, plushies), enemies, Cyber Grind waves, doors (`DoorSync`), altars (`AltarSync`), and optional AngryLevelLoader custom levels.
 - **Languages:** 9 bundled `.properties` files (English, Russian, Ukrainian, Polish, Italian, German, French, Filipino, Brazilian Portuguese). Missing keys and Spanish fall back to English automatically.
-
-*(Note: legacy Cyber Grind wave sync patches are currently disabled in the codebase.)*
 
 ## Compatibility
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| JaketRework | `2.1.2` | Current release |
+| JaketRework | `2.1.3` | Current release |
 | ULTRAKILL | Latest | Unity `2022.3.29f1` |
 | BepInEx | `5.4.21+` | Tested on `5.4.23.4` (x64) |
 | Unity | `2022.3.29f1` | Game runtime |
@@ -143,6 +141,14 @@ Requires **.NET SDK 8.0+**, **Git**, **ULTRAKILL** (Steam), and **BepInEx 5.4.21
 4. Copy `bin/Release/netstandard2.1/JaketRework.dll`, `assets/assets.bundle`, `assets/icon.png`, `manifest.json`, `README.md`, and `assets/bundles/` into `ULTRAKILL/BepInEx/plugins/JaketRework/`.
 
 ## Changelog
+
+### 2.1.3 (2026-12-21)
+- Added host-authoritative Cyber Grind wave sync (grid pattern, enemy spawning from `EndlessGrid.prefabs`, wave `netId` tracking, health/speed buff flags, and spectator exit on wave revive).
+- Prevented duplicate and triple enemy spawns (`Drone`, `Stalker`, `Virtue`, `Providence`) with `HasBeenBound` tracking and `OP_DEATH` tombstones in `EnemySync`.
+- Added HP rubberband guard after local hits (`LastLocalHitAt`), extended dead-entry retention to `8f`, and updated kill acceptance thresholds for `Idol`, `Stalker`, and `FleshPanopticon`.
+- Stopped auto-banning clients for picking up items (`type.IsItem()`) in `Subject.cs`, keeping the flood warning limit instead.
+- Fixed destroyed-object `NullReferenceException` in `RemotePlayer.Punch` and tightened Unity null checks in `RemotePlayer` and `Movement.Respawn`.
+- Added `com.eternalUnion.pluginConfigurator` and `dev.flazhik.handpaint` to `Version.Compatible`.
 
 ### 2.1.2 (2026-12-20)
 - Added `EnemySync`, `DoorSync`, `AltarSync`, `P2PConnection`, `SpacewarPatch`, and `AngryCompat`.

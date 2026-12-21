@@ -2,7 +2,7 @@
   
 # JaketRework - Multiplayer Mod for ULTRAKILL
 
-**Version:** 2.1.0  
+**Version:** 2.1.3  
 **Updated by:** [LanresX](https://github.com/LanresX)  
 **Original Author:** [xzxADIxzx](https://github.com/xzxADIxzx)
 
@@ -57,7 +57,7 @@ ULTRAKILL\
 After launching the game:
 
 1. **Check BepInEx logs** at `ULTRAKILL\BepInEx\LogOutput.log`
-   - Should see: `Loading [JaketRework 2.1.0]`
+   - Should see: `Loading [JaketRework 2.1.3]`
    - Should see: `[INIT] JaketRework has been initialized`
 
 2. **In Main Menu:**

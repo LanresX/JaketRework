@@ -41,14 +41,14 @@ JaketRework is an updated version of the popular Jaket multiplayer mod, ported t
 
 ---
 
-## What's New in 2.1.2
+## What's New in 2.1.3
 
-- Added enemy, door, altar, P2P session, and AngryLevelLoader sync improvements
-- Fixed critical networking bounds checks, entity hijack, spray OOM/header validation, and main-thread async crashes
-- Fixed Rocket/Screwdriver/Cannon/TeamCoin/Doll/RemotePlayer/Hitscan/Item/Gameflow/World bugs
-- Fixed UI rebinding, privilege editing, lobby search, and localization bundles (IT/PL/UK/DE + English fallback)
-- Fixed SAM TTS overflow, rendering bounds, and audio cleanup
-- Switched update checker to `LanresX/JaketRework` and disabled debug beta flag
+- Enabled host-authoritative Cyber Grind wave sync (pattern, enemies, wave IDs, buffs, and spectator exit on wave revive)
+- Fixed duplicate/triple enemy spawns for fast-dying enemies (`Drone`, `Stalker`, `Virtue`, `Providence`) with `HasBeenBound` tracking and `OP_DEATH` tombstones
+- Added HP rubberband guard after local hits and raised kill acceptance for `Idol`, `Stalker`, and `FleshPanopticon`
+- Removed auto-ban on picking up campaign items (`type.IsItem()`) in `Subject.cs`
+- Fixed `RemotePlayer.Punch` destroyed-`Animator` `NullReferenceException` and added missing Unity checks in `Create`/`HasAliveAgent`
+- Added `com.eternalUnion.pluginConfigurator` and `dev.flazhik.handpaint` to compatible mod IDs
 
 ---
 
