@@ -145,17 +145,17 @@ Requires **.NET SDK 8.0+**, **Git**, **ULTRAKILL** (Steam), and **BepInEx 5.4.21
 ### 2.1.3 (2026-12-21)
 
 #### What's new
-- Cyber Grind waves are synced from the host: same arena grid, same enemies (from `EndlessGrid.prefabs`), ID binding to the wave, and health/speed buff flags.
+- Cyber Grind waves are synced from the host: same arena layout, same enemies, and same health/speed buffs.
 - Respawning on a new Cyber Grind wave now properly exits spectator mode.
-- All players in the lobby need to update to `2.1.3` (the enemy state packet format changed and `CyberAction` is enabled).
+- All players in the lobby need to update to 2.1.3 (the network format changed).
 
 #### Fixes
-- Fixed duplicate and triple enemy spawns when an enemy died or exploded before arrival.
-- Stopped enemy HP from snapping back up right after a client lands a hit (added a brief protection window and extended dead-entry retention).
+- Fixed duplicate and triple enemy spawns when an enemy dies or explodes early.
+- Stopped enemy HP from snapping back up right after a client hits it.
 - Client kills are no longer ignored for Idols, Stalkers, and low-HP Flesh Panopticons.
 - Removed auto-ban for clients picking up level items (skulls, torches, etc.) — kept only the spam limit.
-- Fixed a `NullReferenceException` in `RemotePlayer.Punch` when the `Animator` is already destroyed, and added null checks in `RemotePlayer` and `Movement.Respawn`.
-- Added `com.eternalUnion.pluginConfigurator` and `dev.flazhik.handpaint` to the compatible mods list to prevent a false warning.
+- Fixed a crash with another player's punch animation and added extra safety checks for players and respawning.
+- Fixed a false incompatible-mod warning for PluginConfigurator and HandPaint.
 
 ### 2.1.2 (2026-12-20)
 - Added `EnemySync`, `DoorSync`, `AltarSync`, `P2PConnection`, `SpacewarPatch`, and `AngryCompat`.
