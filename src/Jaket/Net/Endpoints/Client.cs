@@ -109,6 +109,8 @@ public class Client : Endpoint
 
         Listen(PacketType.WorldAction, r => World.Perform(r.Byte(), new(r.Float(), r.Float())));
 
+        Listen(PacketType.CyberAction, CyberGrind.Read);
+
         Listen(PacketType.EnemySync, EnemySync.ReadHostState);
 
         Listen(PacketType.DoorSync, r => DoorSync.Read(r));

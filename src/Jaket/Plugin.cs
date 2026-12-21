@@ -93,6 +93,7 @@ public class Plugin : MonoBehaviour
         World.World.Load();
         World.DoorSync.Load();
         World.AltarSync.Load();
+        World.CyberGrind.Load();
         Gameflow.Load();
         Compat.AngryCompat.Load();
 
@@ -100,8 +101,8 @@ public class Plugin : MonoBehaviour
 
         Version.Check4Updates();
         Version.FetchCompatible();
-        Patches.Load();
-        Patches.LoadStatic();
+        Harmony.Patches.Load();
+        Harmony.Patches.LoadStatic();
         SpacewarPatch.HandleLaunchArgs();
 
         Log.Info("[INIT] JaketRework has been initialized");

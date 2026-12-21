@@ -42,6 +42,7 @@
 
     <!-- Unity assemblies -->
     <Reference Include="$(ManagedPath)/Unity.Addressables.dll" />
+    <Reference Include="$(ManagedPath)/Unity.AI.Navigation.dll" />
     <Reference Include="$(ManagedPath)/Unity.InputSystem.dll" />
     <Reference Include="$(ManagedPath)/Unity.ResourceManager.dll" />
     <Reference Include="$(ManagedPath)/Unity.TextMeshPro.dll" />

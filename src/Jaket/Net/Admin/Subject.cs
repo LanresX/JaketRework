@@ -77,12 +77,8 @@ public class Subject
         }
         else if (type.IsItem())
         {
-            if (Privilege.Has || type.IsFish() || type.IsPlushie() || type == EntityType.BaitApple || type == EntityType.BaitFace)
-            {
-                defpool.Add(entity);
-                Warn("flood of entities", ref commons);
-            }
-            else Ban("abuse of entities", entity);
+            defpool.Add(entity);
+            Warn("flood of entities", ref commons);
         }
         else if (type == EntityType.Coin)
         {

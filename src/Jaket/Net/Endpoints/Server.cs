@@ -197,6 +197,11 @@ public class Server : Endpoint
             Redirect(r, s, con);
         });
 
+        Listen(PacketType.CyberAction, (con, sender, r, s) =>
+        {
+            CyberGrind.ReadServer(con, sender, r);
+        });
+
         Listen(PacketType.EnemySync, (con, sender, r, s) =>
         {
             EnemySync.ReadClientDamage(sender, r);

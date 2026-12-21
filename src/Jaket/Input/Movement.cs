@@ -187,17 +187,22 @@ public class Movement : MonoSingleton<Movement>
     /// <summary> Respawns the player at the given position with the given rotation. </summary>
     public static void Respawn(Vector3 position, float rotation, bool flash = false)
     {
-        StyleHUD.Instance.ComboOver();
-        StyleHUD.Instance.ResetAllFreshness();
+        StyleHUD.Instance?.ComboOver();
+        StyleHUD.Instance?.ResetAllFreshness();
 
+        if (!nm) return;
         nm.Respawn();
         nm.GetHealth(0, true);
         nm.ActivatePlayer();
 
-        cc.ResetCamera(rotation);
-        cc.StopShake();
-        fc.fistCooldown = 0f;
+        if (cc)
+        {
+            cc.ResetCamera(rotation);
+            cc.StopShake();
+        }
+        if (fc) fc.fistCooldown = 0f;
 
+        UI.Spectator?.Toggle();
         Teleporter.Tp(position, flash);
     }
 

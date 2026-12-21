@@ -1,6 +1,8 @@
-﻿namespace Jaket.ObsoletePatches;
+﻿namespace Jaket.Patches;
 
 using HarmonyLib;
+using Unity.AI.Navigation;
+using UnityEngine;
 using UnityEngine.UI;
 
 using Jaket.Input;
@@ -10,51 +12,94 @@ using Jaket.World;
 [HarmonyPatch(typeof(EndlessGrid))]
 public class CyberGrindPatch
 {
+    [HarmonyPostfix]
+    [HarmonyPatch("Start")]
+    static void AfterStart()
+    {
+        if (LobbyController.Offline || LobbyController.IsOwner) return;
+
+        CyberGrind.TryApplyPendingPattern();
+        if (!CyberGrind.PatternActive) CyberGrind.RequestSync();
+    }
+
     [HarmonyPrefix]
     [HarmonyPatch("OnTriggerEnter")]
     static bool Enter() => LobbyController.Offline || LobbyController.IsOwner;
 
     [HarmonyPrefix]
     [HarmonyPatch("LoadPattern")]
-    static void Load(ref ArenaPattern pattern)
+    static bool Load(ref ArenaPattern pattern)
     {
-        if (LobbyController.Offline) return;
-        if (LobbyController.IsOwner)
-            CyberGrind.SyncPattern(pattern);
-        else if (CyberGrind.CurrentPattern != null)
-            pattern = CyberGrind.CurrentPattern;
+        if (LobbyController.Offline) return true;
 
-        // respawn the host
-        if (LobbyController.IsOwner && NewMovement.Instance && NewMovement.Instance.dead) Movement.CyberRespawn();
+        if (LobbyController.IsOwner)
+        {
+            if (NewMovement.Instance && NewMovement.Instance.dead) Movement.CyberRespawn();
+            CyberGrind.SyncPattern(pattern);
+            return true;
+        }
+
+        // Clients only load patterns delivered by the host via CyberGrind.TryApplyPendingPattern.
+        return CyberGrind.IsApplyingRemotePattern;
     }
 
     [HarmonyPrefix]
-    [HarmonyPatch("Update")]
-    static void Update(EndlessGrid __instance, ref ActivateNextWave ___anw)
+    [HarmonyPatch("SpawnOnGrid")]
+    static bool BlockClientEnemySpawn(bool enemy, ref GameObject __result)
+    {
+        if (LobbyController.Online && !LobbyController.IsOwner && enemy)
+        {
+            __result = null;
+            return false;
+        }
+        return true;
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch("GetEnemies")]
+    static bool BlockClientGetEnemies(EndlessGrid __instance, CyberGrindNavHelper ___nvmhlpr)
     {
         if (LobbyController.Online && !LobbyController.IsOwner)
         {
-            // set the current wave number to the synced one
-            __instance.currentWave = CyberGrind.CurrentWave;
-            // prevent the launch of a new wave on the client in order to have time to synchronize it
-            if (___anw) ___anw.deadEnemies = -999;
+            // Keep NavMesh aligned with the synced arena geometry, while all enemies come from the host.
+            if (__instance.nms) __instance.nms.BuildNavMesh();
+            if (___nvmhlpr && __instance.cubes != null) ___nvmhlpr.GenerateLinks(__instance.cubes);
+            return false;
         }
+        return true;
+    }
+
+    [HarmonyPrefix]
+    [HarmonyPatch("WaveProgressCheck")]
+    static bool BlockClientProgress() => LobbyController.Offline || LobbyController.IsOwner;
+
+    [HarmonyPrefix]
+    [HarmonyPatch("Update")]
+    static void UpdatePrefix(EndlessGrid __instance, ref ActivateNextWave ___anw)
+    {
+        if (LobbyController.Offline || LobbyController.IsOwner) return;
+
+        CyberGrind.TryApplyPendingPattern();
+
+        __instance.currentWave = CyberGrind.CurrentWave;
+        __instance.enemyAmount = int.MaxValue / 2;
+        if (___anw) ___anw.deadEnemies = 0;
     }
 
     [HarmonyPostfix]
     [HarmonyPatch("Update")]
-    static void Counter(ref Text ___enemiesLeftText)
+    static void UpdatePostfix(EndlessGrid __instance, Text ___waveNumberText, Text ___enemiesLeftText)
     {
-        if (LobbyController.Online && !LobbyController.IsOwner && ___enemiesLeftText && EnemyTracker.Instance?.enemies != null)
-        {
-            var list = EnemyTracker.Instance.enemies;
-            int alive = 0;
-            for (int i = 0; i < list.Count; i++)
-                if (list[i] && !list[i].dead) alive++;
+        if (LobbyController.Offline) return;
 
-            // the original counter is broken, so you have to do everything yourself
-            ___enemiesLeftText.text = alive.ToString();
+        if (LobbyController.IsOwner)
+        {
+            CyberGrind.HostTick(__instance);
+            return;
         }
+
+        if (___waveNumberText) ___waveNumberText.text = CyberGrind.CurrentWave.ToString();
+        if (___enemiesLeftText) ___enemiesLeftText.text = CyberGrind.CurrentEnemiesLeft.ToString();
     }
 }
 

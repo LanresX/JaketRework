@@ -32,6 +32,12 @@ public static class EnemySync
     private const float SPAWN_GRACE_TIME = 1.5f;
     /// <summary> Hard cap on late-spawned remote enemies per scene to prevent runaway clones. </summary>
     private const int MAX_REMOTE_SPAWNS = 40;
+    /// <summary> Higher cap used inside Cyber Grind (reset on every wave). </summary>
+    private const int MAX_CYBER_SPAWNS = 120;
+    /// <summary> Bitmask flags packed into the final byte of each EnemySync OP_STATE entry. </summary>
+    private const byte FLAG_DEAD = 1 << 0;
+    private const byte FLAG_HEALTH_BUFF = 1 << 1;
+    private const byte FLAG_SPEED_BUFF = 1 << 2;
     /// <summary> Max accepted client-reported hit damage per packet. </summary>
     private const float MAX_CLIENT_DAMAGE = 10000f;
     /// <summary> Above this HP threshold, an unverified killed=true flag will not insta-kill a live enemy. </summary>
@@ -53,6 +59,8 @@ public static class EnemySync
         public float SentRotY;
         public float SentHp;
         public uint SentTargetId;
+        public byte LastFlags;
+        public byte SentFlags;
         public float LastSentAt;
         public bool Dead;
     }
@@ -69,7 +77,9 @@ public static class EnemySync
         public uint TargetPlayerId;
         public bool Dead;
         public bool SentDeath;
+        public bool HasBeenBound;
         public bool HasTransform;
+        public float LastLocalHitAt;
         public float FirstSeen;
         public float LastSeen;
     }
@@ -102,9 +112,14 @@ public static class EnemySync
     }
 
     private static uint nextNetId = 1u;
+    private static uint minAcceptNetId = 1u;
     private static bool applyingRemote;
     private static float nextSendTime;
     private static int remoteSpawnCount;
+    private static readonly System.Reflection.FieldInfo endlessPrefabsField = AccessTools.Field(typeof(EndlessGrid), "prefabs");
+
+    /// <summary> Next NetId the host will assign to a newly spawned enemy. </summary>
+    public static uint CurrentNextNetId => nextNetId;
 
     // Host maps
     private static readonly Dictionary<EnemyIdentifier, HostEntry> hostByEid = new();
@@ -137,6 +152,7 @@ public static class EnemySync
     public static void Clear()
     {
         nextNetId = 1u;
+        minAcceptNetId = 1u;
         nextSendTime = 0f;
         remoteSpawnCount = 0;
         applyingRemote = false;
@@ -206,8 +222,60 @@ public static class EnemySync
         _ => true
     };
 
+    /// <summary> Advances Cyber Grind client enemy tracking to a new host wave, clearing stale enemies from prior waves. </summary>
+    public static void OnCyberWave(uint waveStartNetId)
+    {
+        if (waveStartNetId > minAcceptNetId) minAcceptNetId = waveStartNetId;
+        remoteSpawnCount = 0;
+
+        pruneIds.Clear();
+        foreach (var entry in clientById.Values)
+        {
+            if (entry.NetId < minAcceptNetId)
+            {
+                if (entry.Eid) Dest(entry.Eid.gameObject);
+                pruneIds.Add(entry.NetId);
+            }
+        }
+
+        for (int i = 0; i < pruneIds.Count; i++)
+        {
+            uint id = pruneIds[i];
+            if (clientById.TryGetValue(id, out var entry))
+            {
+                if (!ReferenceEquals(entry.Eid, null)) clientByEid.Remove(entry.Eid);
+                clientById.Remove(id);
+            }
+        }
+    }
+
+    private static GameObject FindInEndlessList(EndlessEnemy[] list, global::EnemyType type)
+    {
+        if (list == null) return null;
+        for (int i = 0; i < list.Length; i++)
+        {
+            var e = list[i];
+            if (e != null && e.enemyType == type && e.prefab) return e.prefab;
+        }
+        return null;
+    }
+
     private static GameObject GetEnemyPrefab(global::EnemyType type)
     {
+        if (Scene == "Endless" && EndlessGrid.Instance)
+        {
+            var db = endlessPrefabsField?.GetValue(EndlessGrid.Instance) as PrefabDatabase;
+            if (db)
+            {
+                if (type == global::EnemyType.HideousMass && db.hideousMass) return db.hideousMass;
+                var found = FindInEndlessList(db.meleeEnemies, type)
+                    ?? FindInEndlessList(db.projectileEnemies, type)
+                    ?? FindInEndlessList(db.uncommonEnemies, type)
+                    ?? FindInEndlessList(db.specialEnemies, type);
+                if (found) return found;
+            }
+        }
+
         var drm = DefaultReferenceManager.Instance;
         if (!drm) return null;
 
@@ -254,13 +322,17 @@ public static class EnemySync
 
     private static EnemyIdentifier TrySpawnMissing(global::EnemyType type, Vector3 pos, float rotY, uint netId)
     {
-        if (remoteSpawnCount >= MAX_REMOTE_SPAWNS || !CanLateSpawn(type)) return null;
+        int cap = Scene == "Endless" ? MAX_CYBER_SPAWNS : MAX_REMOTE_SPAWNS;
+        if (remoteSpawnCount >= cap || !CanLateSpawn(type)) return null;
 
         var prefab = GetEnemyPrefab(type);
         if (!prefab) return null;
 
         var obj = Inst(prefab, pos, Quaternion.Euler(0f, rotY, 0f));
         if (!obj) return null;
+
+        if (Scene == "Endless" && EndlessGrid.Instance)
+            obj.transform.SetParent(EndlessGrid.Instance.transform, true);
 
         var eid = obj.GetComponent<EnemyIdentifier>() ?? obj.GetComponentInChildren<EnemyIdentifier>();
         if (!eid)
@@ -417,6 +489,10 @@ public static class EnemySync
             entry.LastPos = entry.Eid.transform.position;
             entry.LastRotY = entry.Eid.transform.eulerAngles.y;
             entry.LastHp = ReadHp(entry.Eid);
+            entry.LastFlags = (byte)(
+                (entry.Dead ? FLAG_DEAD : 0) |
+                (entry.Eid.healthBuff ? FLAG_HEALTH_BUFF : 0) |
+                (entry.Eid.speedBuff ? FLAG_SPEED_BUFF : 0));
             entry.LastTargetId = ChooseClosestPlayer(entry.Eid, entry.LastTargetId);
             ApplyTargetPlayer(entry.Eid, entry.LastTargetId);
 
@@ -424,6 +500,7 @@ public static class EnemySync
                 || Mathf.Abs(Mathf.DeltaAngle(entry.LastRotY, entry.SentRotY)) > 3f
                 || Mathf.Abs(entry.LastHp - entry.SentHp) > 0.01f
                 || entry.LastTargetId != entry.SentTargetId
+                || entry.LastFlags != entry.SentFlags
                 || now - entry.LastSentAt >= HEARTBEAT_INTERVAL;
 
             if (dirty)
@@ -432,6 +509,7 @@ public static class EnemySync
                 entry.SentRotY = entry.LastRotY;
                 entry.SentHp = entry.LastHp;
                 entry.SentTargetId = entry.LastTargetId;
+                entry.SentFlags = entry.LastFlags;
                 entry.LastSentAt = now;
                 hostBuffer.Add(entry);
             }
@@ -467,7 +545,7 @@ public static class EnemySync
                     w.Float(e.LastRotY);
                     w.Float(e.LastHp);
                     w.Id(e.LastTargetId);
-                    w.Bool(e.Dead);
+                    w.Byte(e.LastFlags);
                 }
             });
         }
@@ -499,7 +577,12 @@ public static class EnemySync
         {
             float currentHp = ReadHp(entry.Eid);
             bool isBoss = entry.Eid.TryGetComponent<BossHealthBar>(out _);
-            float killThreshold = isBoss ? MAX_BOSS_KILL_HP : MAX_UNVERIFIED_KILL_HP;
+            bool alwaysKillable = entry.Type == global::EnemyType.Idol || entry.Type == global::EnemyType.Stalker;
+            float killThreshold = alwaysKillable
+                ? float.PositiveInfinity
+                : entry.Type == global::EnemyType.FleshPanopticon
+                    ? 250f
+                    : isBoss ? MAX_BOSS_KILL_HP : MAX_UNVERIFIED_KILL_HP;
 
             if (damage > 0f)
             {
@@ -557,6 +640,7 @@ public static class EnemySync
             if (clientById.TryGetValue(netId, out var deadEntry))
             {
                 deadEntry.Dead = true;
+                deadEntry.HasBeenBound = true;
                 deadEntry.LastSeen = Time.time;
                 if (deadEntry.Eid && !deadEntry.Eid.dead)
                 {
@@ -571,6 +655,18 @@ public static class EnemySync
                         applyingRemote = false;
                     }
                 }
+            }
+            else
+            {
+                // Tombstone prevents a delayed unreliable OP_STATE from spawning a ghost after OP_DEATH.
+                clientById[netId] = new ClientEntry
+                {
+                    NetId = netId,
+                    Dead = true,
+                    HasBeenBound = true,
+                    FirstSeen = Time.time,
+                    LastSeen = Time.time
+                };
             }
             return;
         }
@@ -589,9 +685,13 @@ public static class EnemySync
             float rotY = r.Float();
             float hp = r.Float();
             uint targetPlayerId = r.Id();
-            bool dead = r.Bool();
+            byte flags = r.Byte();
+            bool dead = (flags & FLAG_DEAD) != 0;
+            bool healthBuff = (flags & FLAG_HEALTH_BUFF) != 0;
+            bool speedBuff = (flags & FLAG_SPEED_BUFF) != 0;
 
             if (!IsFinite(pos) || !IsFinite(rotY) || !IsFinite(hp)) continue;
+            if (Scene == "Endless" && netId < minAcceptNetId) continue;
 
             if (!clientById.TryGetValue(netId, out var entry))
             {
@@ -620,10 +720,11 @@ public static class EnemySync
                 entry.LastSeen = now;
             }
 
-            if (!entry.Eid && !entry.Dead)
+            if (!entry.Eid && !entry.Dead && !entry.SentDeath && !entry.HasBeenBound)
             {
                 var match = FindClosestUnbound(type, pos);
-                if (!match && now - entry.FirstSeen >= SPAWN_GRACE_TIME)
+                float grace = Scene == "Endless" ? 0f : SPAWN_GRACE_TIME;
+                if (!match && now - entry.FirstSeen >= grace)
                 {
                     match = TrySpawnMissing(type, pos, rotY, netId);
                 }
@@ -631,6 +732,7 @@ public static class EnemySync
                 if (match)
                 {
                     entry.Eid = match;
+                    entry.HasBeenBound = true;
                     entry.HasTransform = true;
                     clientByEid[match] = entry;
                 }
@@ -648,7 +750,14 @@ public static class EnemySync
                     }
                     else if (!entry.Eid.dead)
                     {
-                        WriteHp(entry.Eid, entry.TargetHp);
+                        if (healthBuff && !entry.Eid.healthBuff) entry.Eid.HealthBuff();
+                        if (speedBuff && !entry.Eid.speedBuff) entry.Eid.SpeedBuff();
+
+                        // Apply host HP decreases immediately; briefly ignore stale higher HP right after a local hit.
+                        float localHp = ReadHp(entry.Eid);
+                        if (entry.TargetHp <= localHp || now - entry.LastLocalHitAt > 0.5f)
+                            WriteHp(entry.Eid, entry.TargetHp);
+
                         ApplyTargetPlayer(entry.Eid, entry.TargetPlayerId);
                     }
                 }
@@ -692,7 +801,7 @@ public static class EnemySync
 
         foreach (var entry in clientById.Values)
         {
-            if (entry.Dead && now - entry.LastSeen > 4f)
+            if (entry.Dead && now - entry.LastSeen > 8f)
             {
                 pruneIds.Add(entry.NetId);
                 continue;
@@ -735,6 +844,7 @@ public static class EnemySync
         if (!IsFinite(damage)) damage = 0f;
         if (damage <= 0f && !killed) return;
         if (killed) entry.SentDeath = true;
+        entry.LastLocalHitAt = Time.time;
 
         Networking.Send(PacketType.EnemySync, 10, w =>
         {

@@ -113,7 +113,12 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
     #endregion
     #region logic
 
-    public override void Create() => Assign(ModAssets.CreateDoll(new(bodyX.Init, bodyY.Init, bodyZ.Init)).AddComponent<Agent>());
+    public override void Create()
+    {
+        var dollObj = ModAssets.CreateDoll(new(bodyX.Init, bodyY.Init, bodyZ.Init));
+        if (!dollObj) return;
+        Assign(dollObj.AddComponent<Agent>());
+    }
 
     public override void Assign(Agent agent)
     {
@@ -233,7 +238,7 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
     /// <summary> Approximate position of the player used by spectators and indicators. </summary>
     public Vector3 Position => agent == null ? Vector3.zero : agent.Position + Vector3.up * 2.5f;
     /// <summary> Whether this remote player currently has an active living doll in the scene. </summary>
-    public bool HasAliveAgent => agent != null && Health > 0 && Doll != null && Doll.Animator != null;
+    public bool HasAliveAgent => agent && Health > 0 && Doll != null && Doll.Animator;
     /// <summary> Body position suitable for teammate respawning. </summary>
     public Vector3 RespawnPosition => agent == null ? Vector3.zero : agent.Position + Vector3.up * 1.5f;
     /// <summary> Yaw angle of the remote player. </summary>
@@ -288,7 +293,8 @@ public class RemotePlayer : Entity, Screwdriver.Screwable
         {
             case 0x00:
                 if (r.Remaining < 1) return;
-                Doll?.Animator?.SetTrigger(r.Bool() ? "parry" : "punch");
+                bool isParry = r.Bool();
+                if (Doll != null && Doll.Animator) Doll.Animator.SetTrigger(isParry ? "parry" : "punch");
                 break;
             case 0x01:
                 if (r.Remaining < 16) return;

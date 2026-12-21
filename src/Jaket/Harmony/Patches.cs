@@ -7,6 +7,7 @@ using Jaket.Input;
 using Jaket.Net;
 using Jaket.Net.Types;
 using Jaket.Net.Vendors;
+using Jaket.Patches;
 using Jaket.UI.Elements;
 using Jaket.UI.Fragments;
 using Jaket.World;
@@ -39,6 +40,8 @@ public static class Patches
         typeof(DoorSync),
         typeof(AltarSync),
         typeof(EnemySync),
+        typeof(CyberGrindPatch),
+        typeof(CyberDeathPatch),
     };
     public static Type[] StaticTypes =
     {

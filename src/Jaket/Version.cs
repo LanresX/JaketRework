@@ -32,8 +32,10 @@ public static class Version
         "xzxADIxzx.JaketRework",
         "com.eternalUnion.angryLevelLoader",
         "com.eternalUnion.pluginconfigurator",
+        "com.eternalUnion.pluginConfigurator",
         "com.github.end-4.notiffy",
         "Flazhik.HandPaint",
+        "dev.flazhik.handpaint",
         "FixPluginTypesSerialization",
     };
     /// <summary> Whether at least one incompatible mod is loaded. </summary>
