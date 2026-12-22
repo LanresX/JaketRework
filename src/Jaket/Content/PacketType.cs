@@ -48,5 +48,8 @@ public enum PacketType : byte
     DoorSync,
 
     /// <summary> Synchronizes ItemPlaceZone altar placement states (skulls, torches, etc.) and late-join snapshots. </summary>
-    AltarSync
+    AltarSync,
+
+    /// <summary> Synchronizes objects, brushes, and enemies spawned or destroyed with the Spawner Arm. </summary>
+    SpawnerSync
 }

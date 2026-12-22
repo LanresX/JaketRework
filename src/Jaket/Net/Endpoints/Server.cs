@@ -207,6 +207,11 @@ public class Server : Endpoint
             EnemySync.ReadClientDamage(sender, r);
         });
 
+        Listen(PacketType.SpawnerSync, (con, sender, r, s) =>
+        {
+            SpawnerSync.ReadServer(con, sender, r);
+        });
+
         Listen(PacketType.DoorSync, (con, sender, r, s) =>
         {
             DoorSync.Read(r, con, true);

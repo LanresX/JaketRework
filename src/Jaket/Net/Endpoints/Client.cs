@@ -113,6 +113,8 @@ public class Client : Endpoint
 
         Listen(PacketType.EnemySync, EnemySync.ReadHostState);
 
+        Listen(PacketType.SpawnerSync, SpawnerSync.ReadClient);
+
         Listen(PacketType.DoorSync, r => DoorSync.Read(r));
 
         Listen(PacketType.AltarSync, r => AltarSync.Read(r));

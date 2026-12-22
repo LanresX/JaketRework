@@ -33,11 +33,19 @@ public static class EnemySync
     /// <summary> Hard cap on late-spawned remote enemies per scene to prevent runaway clones. </summary>
     private const int MAX_REMOTE_SPAWNS = 40;
     /// <summary> Higher cap used inside Cyber Grind (reset on every wave). </summary>
-    private const int MAX_CYBER_SPAWNS = 120;
+    private const int MAX_CYBER_SPAWNS = 200;
+    /// <summary> Seconds a missing/dead client enemy must keep receiving live host updates before being recovered. </summary>
+    private const float RECOVER_LOSS_DELAY = 2.5f;
+    /// <summary> Cooldown between recovery respawns for the same NetId. </summary>
+    private const float RECOVER_COOLDOWN = 3.0f;
+    /// <summary> Grace window after a Cyber Grind wave change during which stale lower NetId packets are ignored. </summary>
+    private const float WAVE_FILTER_WINDOW = 1.5f;
     /// <summary> Bitmask flags packed into the final byte of each EnemySync OP_STATE entry. </summary>
     private const byte FLAG_DEAD = 1 << 0;
     private const byte FLAG_HEALTH_BUFF = 1 << 1;
     private const byte FLAG_SPEED_BUFF = 1 << 2;
+    private const byte FLAG_ACTIVE = 1 << 3;
+    private const byte FLAG_PUPPET = 1 << 4;
     /// <summary> Max accepted client-reported hit damage per packet. </summary>
     private const float MAX_CLIENT_DAMAGE = 10000f;
     /// <summary> Above this HP threshold, an unverified killed=true flag will not insta-kill a live enemy. </summary>
@@ -70,6 +78,7 @@ public static class EnemySync
     {
         public uint NetId;
         public EnemyIdentifier Eid;
+        public GameObject SpawnRoot;
         public global::EnemyType Type;
         public Vector3 TargetPos;
         public float TargetRotY;
@@ -80,6 +89,9 @@ public static class EnemySync
         public bool HasBeenBound;
         public bool HasTransform;
         public float LastLocalHitAt;
+        public float LostEidAt;
+        public int AliveUpdatesAfterLoss;
+        public float LastRespawnAt;
         public float FirstSeen;
         public float LastSeen;
     }
@@ -113,10 +125,13 @@ public static class EnemySync
 
     private static uint nextNetId = 1u;
     private static uint minAcceptNetId = 1u;
+    private static float cyberWaveChangedAt = -100f;
     private static bool applyingRemote;
     private static float nextSendTime;
     private static int remoteSpawnCount;
     private static readonly System.Reflection.FieldInfo endlessPrefabsField = AccessTools.Field(typeof(EndlessGrid), "prefabs");
+    private static readonly HashSet<global::EnemyType> warnedMissingPrefabs = new();
+    private static bool warnedSpawnCap;
 
     /// <summary> Next NetId the host will assign to a newly spawned enemy. </summary>
     public static uint CurrentNextNetId => nextNetId;
@@ -153,6 +168,7 @@ public static class EnemySync
     {
         nextNetId = 1u;
         minAcceptNetId = 1u;
+        cyberWaveChangedAt = -100f;
         nextSendTime = 0f;
         remoteSpawnCount = 0;
         applyingRemote = false;
@@ -165,6 +181,8 @@ public static class EnemySync
         clientByEid.Clear();
         damageRates.Clear();
         pruneIds.Clear();
+        warnedMissingPrefabs.Clear();
+        warnedSpawnCap = false;
     }
 
     private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
@@ -209,6 +227,7 @@ public static class EnemySync
         global::EnemyType.Minos => true,
         global::EnemyType.Centaur => true,
         global::EnemyType.Idol => true,
+        global::EnemyType.Deathcatcher => true,
         _ => false
     };
 
@@ -222,18 +241,37 @@ public static class EnemySync
         _ => true
     };
 
+    private static void DestroyEntryRoot(ClientEntry entry, bool wrapperOnly)
+    {
+        if (entry == null) return;
+        if (wrapperOnly)
+        {
+            if (entry.SpawnRoot && (!entry.Eid || entry.SpawnRoot != entry.Eid.gameObject))
+                Dest(entry.SpawnRoot);
+            entry.SpawnRoot = null;
+            return;
+        }
+
+        if (entry.SpawnRoot) Dest(entry.SpawnRoot);
+        else if (entry.Eid) Dest(entry.Eid.gameObject);
+        entry.SpawnRoot = null;
+    }
+
     /// <summary> Advances Cyber Grind client enemy tracking to a new host wave, clearing stale enemies from prior waves. </summary>
     public static void OnCyberWave(uint waveStartNetId)
     {
-        if (waveStartNetId > minAcceptNetId) minAcceptNetId = waveStartNetId;
+        float now = Time.time;
+        minAcceptNetId = waveStartNetId;
+        cyberWaveChangedAt = now;
         remoteSpawnCount = 0;
+        warnedSpawnCap = false;
 
         pruneIds.Clear();
         foreach (var entry in clientById.Values)
         {
-            if (entry.NetId < minAcceptNetId)
+            if (entry.NetId < minAcceptNetId && (entry.Dead || now - entry.LastSeen > 0.75f))
             {
-                if (entry.Eid) Dest(entry.Eid.gameObject);
+                DestroyEntryRoot(entry, false);
                 pruneIds.Add(entry.NetId);
             }
         }
@@ -243,6 +281,7 @@ public static class EnemySync
             uint id = pruneIds[i];
             if (clientById.TryGetValue(id, out var entry))
             {
+                DestroyEntryRoot(entry, true);
                 if (!ReferenceEquals(entry.Eid, null)) clientByEid.Remove(entry.Eid);
                 clientById.Remove(id);
             }
@@ -262,6 +301,53 @@ public static class EnemySync
 
     private static GameObject GetEnemyPrefab(global::EnemyType type)
     {
+        // Prefer direct prefabs from DefaultReferenceManager (Cyber Grind's PrefabDatabase wraps enemies like Gutterman/Guttertank in drop-pods).
+        var drm = DefaultReferenceManager.Instance;
+        if (drm)
+        {
+            var direct = type switch
+            {
+                global::EnemyType.BigJohnator => drm.bigJohnator,
+                global::EnemyType.CancerousRodent => drm.cancerousRodent,
+                global::EnemyType.Cerberus => drm.cerberus,
+                global::EnemyType.Deathcatcher => drm.deathCatcher,
+                global::EnemyType.Drone => drm.drone,
+                global::EnemyType.Ferryman => drm.ferryman,
+                global::EnemyType.Filth => drm.filth,
+                global::EnemyType.Gabriel => drm.gabriel,
+                global::EnemyType.GabrielSecond => drm.gabrielSecond,
+                global::EnemyType.Gutterman => drm.gutterman,
+                global::EnemyType.Guttertank => drm.guttertank,
+                global::EnemyType.HideousMass => drm.hideousMass,
+                global::EnemyType.Idol => drm.idol,
+                global::EnemyType.MaliciousFace => drm.maliciousFace,
+                global::EnemyType.Mandalore => drm.mandalore,
+                global::EnemyType.Mannequin => drm.mannequin,
+                global::EnemyType.Mindflayer => drm.mindflayer,
+                global::EnemyType.MinosPrime => drm.minosPrime,
+                global::EnemyType.Minotaur => drm.minotaur,
+                global::EnemyType.Providence => drm.providence,
+                global::EnemyType.Puppet => drm.puppet,
+                global::EnemyType.Schism => drm.schism,
+                global::EnemyType.Sisyphus => drm.sisyphus,
+                global::EnemyType.SisyphusPrime => drm.sisyphusPrime,
+                global::EnemyType.Soldier => drm.soldier,
+                global::EnemyType.Stalker => drm.stalker,
+                global::EnemyType.Stray => drm.stray,
+                global::EnemyType.Streetcleaner => drm.streetcleaner,
+                global::EnemyType.Swordsmachine => drm.swordsmachine,
+                global::EnemyType.Turret => drm.turret,
+                global::EnemyType.V2 => drm.v2,
+                global::EnemyType.V2Second => drm.v2second,
+                global::EnemyType.VeryCancerousRodent => drm.veryCancerousRodent,
+                global::EnemyType.Virtue => drm.virtue,
+                global::EnemyType.Wicked => drm.wicked,
+                _ => null
+            };
+            if (direct) return direct;
+        }
+
+        // Fall back to Cyber Grind's PrefabDatabase for enemies absent from DefaultReferenceManager (MirrorReaper, Power, Geryon, etc.).
         if (Scene == "Endless" && EndlessGrid.Instance)
         {
             var db = endlessPrefabsField?.GetValue(EndlessGrid.Instance) as PrefabDatabase;
@@ -276,74 +362,57 @@ public static class EnemySync
             }
         }
 
-        var drm = DefaultReferenceManager.Instance;
-        if (!drm) return null;
-
-        return type switch
-        {
-            global::EnemyType.BigJohnator => drm.bigJohnator,
-            global::EnemyType.CancerousRodent => drm.cancerousRodent,
-            global::EnemyType.Cerberus => drm.cerberus,
-            global::EnemyType.Deathcatcher => drm.deathCatcher,
-            global::EnemyType.Drone => drm.drone,
-            global::EnemyType.Ferryman => drm.ferryman,
-            global::EnemyType.Filth => drm.filth,
-            global::EnemyType.Gabriel => drm.gabriel,
-            global::EnemyType.GabrielSecond => drm.gabrielSecond,
-            global::EnemyType.Gutterman => drm.gutterman,
-            global::EnemyType.Guttertank => drm.guttertank,
-            global::EnemyType.HideousMass => drm.hideousMass,
-            global::EnemyType.Idol => drm.idol,
-            global::EnemyType.MaliciousFace => drm.maliciousFace,
-            global::EnemyType.Mandalore => drm.mandalore,
-            global::EnemyType.Mannequin => drm.mannequin,
-            global::EnemyType.Mindflayer => drm.mindflayer,
-            global::EnemyType.MinosPrime => drm.minosPrime,
-            global::EnemyType.Minotaur => drm.minotaur,
-            global::EnemyType.Providence => drm.providence,
-            global::EnemyType.Puppet => drm.puppet,
-            global::EnemyType.Schism => drm.schism,
-            global::EnemyType.Sisyphus => drm.sisyphus,
-            global::EnemyType.SisyphusPrime => drm.sisyphusPrime,
-            global::EnemyType.Soldier => drm.soldier,
-            global::EnemyType.Stalker => drm.stalker,
-            global::EnemyType.Stray => drm.stray,
-            global::EnemyType.Streetcleaner => drm.streetcleaner,
-            global::EnemyType.Swordsmachine => drm.swordsmachine,
-            global::EnemyType.Turret => drm.turret,
-            global::EnemyType.V2 => drm.v2,
-            global::EnemyType.V2Second => drm.v2second,
-            global::EnemyType.VeryCancerousRodent => drm.veryCancerousRodent,
-            global::EnemyType.Virtue => drm.virtue,
-            global::EnemyType.Wicked => drm.wicked,
-            _ => null
-        };
+        return null;
     }
 
-    private static EnemyIdentifier TrySpawnMissing(global::EnemyType type, Vector3 pos, float rotY, uint netId)
+    private static EnemyIdentifier TrySpawnMissing(global::EnemyType type, Vector3 pos, float rotY, uint netId, bool isPuppet, out GameObject spawnRoot)
     {
-        int cap = Scene == "Endless" ? MAX_CYBER_SPAWNS : MAX_REMOTE_SPAWNS;
-        if (remoteSpawnCount >= cap || !CanLateSpawn(type)) return null;
+        spawnRoot = null;
+        bool endless = Scene == "Endless";
+        int cap = endless ? MAX_CYBER_SPAWNS : MAX_REMOTE_SPAWNS;
+        int count = endless ? clientByEid.Count : remoteSpawnCount;
+        if (count >= cap)
+        {
+            if (!warnedSpawnCap)
+            {
+                warnedSpawnCap = true;
+                Log.Warning($"[ENMY] Spawn cap reached ({count}/{cap}) while trying to spawn {type} for netId {netId}");
+            }
+            return null;
+        }
+        if (!CanLateSpawn(type)) return null;
 
         var prefab = GetEnemyPrefab(type);
-        if (!prefab) return null;
+        if (!prefab)
+        {
+            if (warnedMissingPrefabs.Add(type))
+                Log.Warning($"[ENMY] Missing prefab for {type} (netId {netId})");
+            return null;
+        }
 
         var obj = Inst(prefab, pos, Quaternion.Euler(0f, rotY, 0f));
         if (!obj) return null;
+        if (!obj.activeSelf) obj.SetActive(true);
 
-        if (Scene == "Endless" && EndlessGrid.Instance)
+        if (endless && EndlessGrid.Instance)
             obj.transform.SetParent(EndlessGrid.Instance.transform, true);
 
-        var eid = obj.GetComponent<EnemyIdentifier>() ?? obj.GetComponentInChildren<EnemyIdentifier>();
+        var eid = obj.GetComponent<EnemyIdentifier>() ?? obj.GetComponentInChildren<EnemyIdentifier>(true);
         if (!eid)
         {
+            if (warnedMissingPrefabs.Add(type))
+                Log.Warning($"[ENMY] Prefab '{prefab.name}' for {type} (netId {netId}) has no EnemyIdentifier");
             Dest(obj);
             return null;
         }
 
+        if (!eid.gameObject.activeSelf) eid.gameObject.SetActive(true);
         eid.spawnIn = false;
+        if (isPuppet) eid.puppet = true;
+        spawnRoot = obj;
         remoteSpawnCount++;
-        Log.Info($"[ENMY] Late-spawned {type} for netId {netId} at {pos}");
+        string rootNote = obj != eid.gameObject ? $" (root={obj.name})" : "";
+        Log.Info($"[ENMY] Late-spawned {type} for netId {netId} at {pos}{rootNote}");
         return eid;
     }
 
@@ -489,10 +558,14 @@ public static class EnemySync
             entry.LastPos = entry.Eid.transform.position;
             entry.LastRotY = entry.Eid.transform.eulerAngles.y;
             entry.LastHp = ReadHp(entry.Eid);
+            bool dcActive = entry.Type == global::EnemyType.Deathcatcher
+                && entry.Eid.TryGetComponent<Deathcatcher>(out var dc) && dc.active;
             entry.LastFlags = (byte)(
                 (entry.Dead ? FLAG_DEAD : 0) |
                 (entry.Eid.healthBuff ? FLAG_HEALTH_BUFF : 0) |
-                (entry.Eid.speedBuff ? FLAG_SPEED_BUFF : 0));
+                (entry.Eid.speedBuff ? FLAG_SPEED_BUFF : 0) |
+                (dcActive ? FLAG_ACTIVE : 0) |
+                (entry.Eid.puppet ? FLAG_PUPPET : 0));
             entry.LastTargetId = ChooseClosestPlayer(entry.Eid, entry.LastTargetId);
             ApplyTargetPlayer(entry.Eid, entry.LastTargetId);
 
@@ -689,9 +762,13 @@ public static class EnemySync
             bool dead = (flags & FLAG_DEAD) != 0;
             bool healthBuff = (flags & FLAG_HEALTH_BUFF) != 0;
             bool speedBuff = (flags & FLAG_SPEED_BUFF) != 0;
+            bool specialActive = (flags & FLAG_ACTIVE) != 0;
+            bool isPuppet = (flags & FLAG_PUPPET) != 0;
 
             if (!IsFinite(pos) || !IsFinite(rotY) || !IsFinite(hp)) continue;
-            if (Scene == "Endless" && netId < minAcceptNetId) continue;
+            // Ignore stale prior-wave packets briefly after a wave transition, never permanently hiding a live host enemy.
+            if (Scene == "Endless" && netId < minAcceptNetId && (dead || now - cyberWaveChangedAt < WAVE_FILTER_WINDOW))
+                continue;
 
             if (!clientById.TryGetValue(netId, out var entry))
             {
@@ -720,18 +797,58 @@ public static class EnemySync
                 entry.LastSeen = now;
             }
 
+            if (!entry.Dead && entry.TargetHp > 0f)
+            {
+                bool hasLiveLocal = entry.Eid && !entry.Eid.dead && entry.Eid.gameObject.activeInHierarchy;
+                if (hasLiveLocal)
+                {
+                    entry.LostEidAt = 0f;
+                    entry.AliveUpdatesAfterLoss = 0;
+                }
+                else if (entry.HasBeenBound || entry.SentDeath)
+                {
+                    if (entry.LostEidAt <= 0f)
+                    {
+                        entry.LostEidAt = now;
+                        entry.AliveUpdatesAfterLoss = 1;
+                    }
+                    else
+                    {
+                        entry.AliveUpdatesAfterLoss++;
+                        if (now - entry.LostEidAt >= RECOVER_LOSS_DELAY
+                            && entry.AliveUpdatesAfterLoss >= 2
+                            && now - entry.LastRespawnAt >= RECOVER_COOLDOWN)
+                        {
+                            if (!ReferenceEquals(entry.Eid, null)) clientByEid.Remove(entry.Eid);
+                            DestroyEntryRoot(entry, true);
+                            entry.Eid = null;
+                            entry.HasBeenBound = false;
+                            entry.SentDeath = false;
+                            entry.LostEidAt = 0f;
+                            entry.AliveUpdatesAfterLoss = 0;
+                            entry.LastRespawnAt = now;
+                            Log.Info($"[ENMY] Recovering missing {type} for netId {netId} (host hp={entry.TargetHp:0.0})");
+                        }
+                    }
+                }
+            }
+
+            bool justSpawned = false;
             if (!entry.Eid && !entry.Dead && !entry.SentDeath && !entry.HasBeenBound)
             {
                 var match = FindClosestUnbound(type, pos);
+                GameObject spawnRoot = null;
                 float grace = Scene == "Endless" ? 0f : SPAWN_GRACE_TIME;
                 if (!match && now - entry.FirstSeen >= grace)
                 {
-                    match = TrySpawnMissing(type, pos, rotY, netId);
+                    match = TrySpawnMissing(type, pos, rotY, netId, isPuppet, out spawnRoot);
+                    if (match) justSpawned = true;
                 }
 
                 if (match)
                 {
                     entry.Eid = match;
+                    entry.SpawnRoot = spawnRoot;
                     entry.HasBeenBound = true;
                     entry.HasTransform = true;
                     clientByEid[match] = entry;
@@ -750,8 +867,15 @@ public static class EnemySync
                     }
                     else if (!entry.Eid.dead)
                     {
+                        if (isPuppet && !entry.Eid.puppet)
+                        {
+                            entry.Eid.puppet = true;
+                            if (!justSpawned) entry.Eid.PuppetSpawn();
+                        }
                         if (healthBuff && !entry.Eid.healthBuff) entry.Eid.HealthBuff();
                         if (speedBuff && !entry.Eid.speedBuff) entry.Eid.SpeedBuff();
+                        if (entry.Type == global::EnemyType.Deathcatcher && entry.Eid.TryGetComponent<Deathcatcher>(out var dc) && dc.active != specialActive)
+                            dc.IsActive(specialActive);
 
                         // Apply host HP decreases immediately; briefly ignore stale higher HP right after a local hit.
                         float localHp = ReadHp(entry.Eid);
@@ -801,7 +925,8 @@ public static class EnemySync
 
         foreach (var entry in clientById.Values)
         {
-            if (entry.Dead && now - entry.LastSeen > 8f)
+            if ((entry.Dead && now - entry.LastSeen > 8f)
+                || (!entry.Dead && !entry.Eid && now - entry.LastSeen > 15f))
             {
                 pruneIds.Add(entry.NetId);
                 continue;
@@ -831,6 +956,7 @@ public static class EnemySync
         {
             if (clientById.TryGetValue(id, out var entry))
             {
+                DestroyEntryRoot(entry, true);
                 if (!ReferenceEquals(entry.Eid, null)) clientByEid.Remove(entry.Eid);
                 clientById.Remove(id);
             }
@@ -911,6 +1037,51 @@ public static class EnemySync
         {
             ApplyTargetPlayer(__instance, c.TargetPlayerId);
         }
+    }
+
+    private static bool ShouldBlockClientAi(Component instance)
+    {
+        if (!LobbyController.Online || LobbyController.IsOwner || !instance) return false;
+        var eid = instance.GetComponent<EnemyIdentifier>() ?? instance.GetComponentInParent<EnemyIdentifier>();
+        return eid && clientByEid.ContainsKey(eid);
+    }
+
+    private static System.Collections.IEnumerator EmptyEnumerator()
+    {
+        yield break;
+    }
+
+    [HarmonyPatch(typeof(Power), nameof(Power.TeleportTo))]
+    [HarmonyPrefix]
+    static bool BlockClientPowerTeleport(Power __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(Power), nameof(Power.CreateDecoyTrail))]
+    [HarmonyPrefix]
+    static bool BlockClientPowerDecoy(Power __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(Mindflayer), nameof(Mindflayer.Teleport), typeof(bool))]
+    [HarmonyPrefix]
+    static bool BlockClientMindflayerTeleport(Mindflayer __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(Mindflayer), nameof(Mindflayer.TeleportTo), typeof(Vector3))]
+    [HarmonyPrefix]
+    static bool BlockClientMindflayerTeleportTo(Mindflayer __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(MirrorReaper), "Teleport", typeof(Vector3))]
+    [HarmonyPrefix]
+    static bool BlockClientMirrorReaperTeleport(MirrorReaper __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(MirrorReaper), nameof(MirrorReaper.TeleportNow))]
+    [HarmonyPrefix]
+    static bool BlockClientMirrorReaperTeleportNow(MirrorReaper __instance) => !ShouldBlockClientAi(__instance);
+
+    [HarmonyPatch(typeof(Deathcatcher), "RespawnPuppets")]
+    [HarmonyPrefix]
+    static bool BlockClientDeathcatcherPuppets(Deathcatcher __instance, ref System.Collections.IEnumerator __result)
+    {
+        if (!ShouldBlockClientAi(__instance)) return true;
+        __result = EmptyEnumerator();
+        return false;
     }
 
     #endregion

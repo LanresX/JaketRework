@@ -84,6 +84,7 @@ public class Plugin : MonoBehaviour
         Entities.Load();
         Networking.Load();
         EnemySync.Load();
+        SpawnerSync.Load();
 
         Create<Emotes>("Emotes");
         Create<Movement>("Movement");

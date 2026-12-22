@@ -40,6 +40,7 @@ public static class Patches
         typeof(DoorSync),
         typeof(AltarSync),
         typeof(EnemySync),
+        typeof(SpawnerSync),
         typeof(CyberGrindPatch),
         typeof(CyberDeathPatch),
     };

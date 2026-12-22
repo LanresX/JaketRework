@@ -60,6 +60,8 @@ public static class CyberGrind
     private static int lastSentWave = -1;
     private static int lastSentEnemiesLeft = -1;
     private static bool lastSentLastEnemyMode;
+    private static int lastAppliedWave = -1;
+    private static float lastAutoRequestTime = -10f;
 
     /// <summary> Registers scene and lobby lifecycle hooks. </summary>
     public static void Load()
@@ -100,6 +102,8 @@ public static class CyberGrind
         lastSentWave = -1;
         lastSentEnemiesLeft = -1;
         lastSentLastEnemyMode = false;
+        lastAppliedWave = -1;
+        lastAutoRequestTime = -10f;
         requestTimes.Clear();
     }
 
@@ -293,6 +297,12 @@ public static class CyberGrind
             LastEnemyMode = lastEnemy;
 
             ApplyLastEnemyVisuals();
+
+            if (wave > lastAppliedWave && !hasPendingPattern && Time.realtimeSinceStartup - lastAutoRequestTime >= REQUEST_COOLDOWN)
+            {
+                lastAutoRequestTime = Time.realtimeSinceStartup;
+                RequestSync();
+            }
         }
     }
 
@@ -358,6 +368,7 @@ public static class CyberGrind
         incompletePrefabsField?.SetValue(grid, 0);
 
         // Drop stale client enemies from earlier waves and reset the per-wave spawn counter.
+        lastAppliedWave = CurrentWave;
         EnemySync.OnCyberWave(CurrentWaveStartNetId);
 
         if (spawnedEnemiesField?.GetValue(grid) is List<GameObject> enemies)
