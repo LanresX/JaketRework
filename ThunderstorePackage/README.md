@@ -41,14 +41,30 @@ JaketRework is an updated version of the popular Jaket multiplayer mod, ported t
 
 ---
 
-## What's New in 2.1.3
+## What's New in 2.1.5
 
-- Enabled host-authoritative Cyber Grind wave sync (pattern, enemies, wave IDs, buffs, and spectator exit on wave revive)
-- Fixed duplicate/triple enemy spawns for fast-dying enemies (`Drone`, `Stalker`, `Virtue`, `Providence`) with `HasBeenBound` tracking and `OP_DEATH` tombstones
-- Added HP rubberband guard after local hits and raised kill acceptance for `Idol`, `Stalker`, and `FleshPanopticon`
-- Removed auto-ban on picking up campaign items (`type.IsItem()`) in `Subject.cs`
-- Fixed `RemotePlayer.Punch` destroyed-`Animator` `NullReferenceException` and added missing Unity checks in `Create`/`HasAliveAgent`
-- Added `com.eternalUnion.pluginConfigurator` and `dev.flazhik.handpaint` to compatible mod IDs
+### What's new
+- Added Spawner Arm sync for host and clients: spawning enemies, props, tools, building blocks, water blocks, deletions, and loading already placed objects for players who join later.
+- All players in the lobby need to update to 2.1.5 (new network packet added).
+
+### Fixes
+- Fixed Gutterman and Guttertank spawning on clients and cleaned up leftover Deathcatcher containers after waves.
+- Fixed Deathcatcher state and synced its revived enemies so they look like in the base game on clients.
+- Stopped teleporting enemies (Power, Mindflayer) from spawning fake client-side teleport effects.
+
+<details>
+<summary><b>Русский</b></summary>
+
+### Что нового
+- Добавлена синхронизация Spawner Arm для хоста и клиентов: спавн врагов, предметов, инструментов, строительных блоков, воды, удаление объектов и догрузка уже поставленных объектов для тех, кто зашёл позже.
+- Обновиться до 2.1.5 нужно всем игрокам в лобби (добавлен новый сетевой пакет).
+
+### Исправления
+- Исправлен спавн Gutterman и Guttertank на клиенте и убраны остатки контейнеров Deathcatcher после волны.
+- Исправлена синхронизация Deathcatcher и внешний вид воскрешённых им врагов — на клиенте они теперь выглядят как в обычной игре.
+- Убраны фейковые эффекты телепортации у Power и Mindflayer на клиенте.
+
+</details>
 
 ---
 
