@@ -88,6 +88,7 @@ public static class EnemySync
         public bool SentDeath;
         public bool HasBeenBound;
         public bool HasTransform;
+        public bool EndlessEventActivated;
         public float LastLocalHitAt;
         public float LostEidAt;
         public int AliveUpdatesAfterLoss;
@@ -299,8 +300,29 @@ public static class EnemySync
         return null;
     }
 
+    private static GameObject FindEndlessPrefab(global::EnemyType type)
+    {
+        if (Scene != "Endless" || !EndlessGrid.Instance) return null;
+
+        var db = endlessPrefabsField?.GetValue(EndlessGrid.Instance) as PrefabDatabase;
+        if (!db) return null;
+
+        if (type == global::EnemyType.HideousMass && db.hideousMass) return db.hideousMass;
+        return FindInEndlessList(db.meleeEnemies, type)
+            ?? FindInEndlessList(db.projectileEnemies, type)
+            ?? FindInEndlessList(db.uncommonEnemies, type)
+            ?? FindInEndlessList(db.specialEnemies, type);
+    }
+
     private static GameObject GetEnemyPrefab(global::EnemyType type)
     {
+        // Cyber Grind wraps Deathcatcher in DeathcatcherCaseEndless with its protective case and EndlessEvent trigger.
+        if (Scene == "Endless" && type == global::EnemyType.Deathcatcher)
+        {
+            var endlessDeathcatcher = FindEndlessPrefab(type);
+            if (endlessDeathcatcher) return endlessDeathcatcher;
+        }
+
         // Prefer direct prefabs from DefaultReferenceManager (Cyber Grind's PrefabDatabase wraps enemies like Gutterman/Guttertank in drop-pods).
         var drm = DefaultReferenceManager.Instance;
         if (drm)
@@ -348,21 +370,7 @@ public static class EnemySync
         }
 
         // Fall back to Cyber Grind's PrefabDatabase for enemies absent from DefaultReferenceManager (MirrorReaper, Power, Geryon, etc.).
-        if (Scene == "Endless" && EndlessGrid.Instance)
-        {
-            var db = endlessPrefabsField?.GetValue(EndlessGrid.Instance) as PrefabDatabase;
-            if (db)
-            {
-                if (type == global::EnemyType.HideousMass && db.hideousMass) return db.hideousMass;
-                var found = FindInEndlessList(db.meleeEnemies, type)
-                    ?? FindInEndlessList(db.projectileEnemies, type)
-                    ?? FindInEndlessList(db.uncommonEnemies, type)
-                    ?? FindInEndlessList(db.specialEnemies, type);
-                if (found) return found;
-            }
-        }
-
-        return null;
+        return FindEndlessPrefab(type);
     }
 
     private static EnemyIdentifier TrySpawnMissing(global::EnemyType type, Vector3 pos, float rotY, uint netId, bool isPuppet, out GameObject spawnRoot)
@@ -407,6 +415,8 @@ public static class EnemySync
         }
 
         if (!eid.gameObject.activeSelf) eid.gameObject.SetActive(true);
+        if (type == global::EnemyType.Deathcatcher && obj != eid.gameObject)
+            obj.transform.position += pos - eid.transform.position;
         eid.spawnIn = false;
         if (isPuppet) eid.puppet = true;
         spawnRoot = obj;
@@ -648,6 +658,21 @@ public static class EnemySync
         applyingRemote = true;
         try
         {
+            // Deathcatcher keeps 999 HP and dies only via Deathcatcher.Death() when active; reject gun chip damage and closed kills.
+            if (entry.Type == global::EnemyType.Deathcatcher)
+            {
+                if (killed && entry.Eid.TryGetComponent<Deathcatcher>(out var dc) && dc.active)
+                {
+                    WriteHp(entry.Eid, 0f);
+                    entry.Eid.InstaKill();
+                }
+                else if (killed)
+                {
+                    Log.Warning($"[ENMY] Ignored client kill from {sender} on closed Deathcatcher (netId={netId})");
+                }
+                return;
+            }
+
             float currentHp = ReadHp(entry.Eid);
             bool isBoss = entry.Eid.TryGetComponent<BossHealthBar>(out _);
             bool alwaysKillable = entry.Type == global::EnemyType.Idol || entry.Type == global::EnemyType.Stalker;
@@ -824,6 +849,7 @@ public static class EnemySync
                             entry.Eid = null;
                             entry.HasBeenBound = false;
                             entry.SentDeath = false;
+                            entry.EndlessEventActivated = false;
                             entry.LostEidAt = 0f;
                             entry.AliveUpdatesAfterLoss = 0;
                             entry.LastRespawnAt = now;
@@ -874,8 +900,17 @@ public static class EnemySync
                         }
                         if (healthBuff && !entry.Eid.healthBuff) entry.Eid.HealthBuff();
                         if (speedBuff && !entry.Eid.speedBuff) entry.Eid.SpeedBuff();
-                        if (entry.Type == global::EnemyType.Deathcatcher && entry.Eid.TryGetComponent<Deathcatcher>(out var dc) && dc.active != specialActive)
-                            dc.IsActive(specialActive);
+                        if (entry.Type == global::EnemyType.Deathcatcher)
+                        {
+                            if (specialActive && !entry.EndlessEventActivated && entry.SpawnRoot)
+                            {
+                                entry.EndlessEventActivated = true;
+                                if (entry.SpawnRoot.TryGetComponent<EndlessEvent>(out var ee))
+                                    ee.onActivate?.Invoke("");
+                            }
+                            if (entry.Eid.TryGetComponent<Deathcatcher>(out var dc) && dc.active != specialActive)
+                                dc.IsActive(specialActive);
+                        }
 
                         // Apply host HP decreases immediately; briefly ignore stale higher HP right after a local hit.
                         float localHp = ReadHp(entry.Eid);
@@ -931,6 +966,9 @@ public static class EnemySync
                 pruneIds.Add(entry.NetId);
                 continue;
             }
+
+            if (entry.Type == global::EnemyType.Deathcatcher && entry.Dead && !entry.Eid && entry.SpawnRoot)
+                DestroyEntryRoot(entry, true);
 
             var eid = entry.Eid;
             if (!eid || eid.dead || !entry.HasTransform) continue;
