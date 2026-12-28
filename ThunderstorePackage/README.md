@@ -41,28 +41,20 @@ JaketRework is an updated version of the popular Jaket multiplayer mod, ported t
 
 ---
 
-## What's New in 2.1.5
-
-### What's new
-- Added Spawner Arm sync for host and clients: spawning enemies, props, tools, building blocks, water blocks, deletions, and loading already placed objects for players who join later.
-- All players in the lobby need to update to 2.1.5 (new network packet added).
+## What's New in 2.1.6
 
 ### Fixes
-- Fixed Gutterman and Guttertank spawning on clients and cleaned up leftover Deathcatcher containers after waves.
-- Fixed Deathcatcher state and synced its revived enemies so they look like in the base game on clients.
-- Stopped teleporting enemies (Power, Mindflayer) from spawning fake client-side teleport effects.
+- Fixed Deathcatchers spawning without their protective case on clients in Cyber Grind.
+- The protective case now opens in sync with the host and is removed right after the Deathcatcher is destroyed.
+- Host now accepts client kills on open Deathcatchers instead of rejecting them and respawning the enemy.
 
 <details>
 <summary><b>Русский</b></summary>
 
-### Что нового
-- Добавлена синхронизация Spawner Arm для хоста и клиентов: спавн врагов, предметов, инструментов, строительных блоков, воды, удаление объектов и догрузка уже поставленных объектов для тех, кто зашёл позже.
-- Обновиться до 2.1.5 нужно всем игрокам в лобби (добавлен новый сетевой пакет).
-
 ### Исправления
-- Исправлен спавн Gutterman и Guttertank на клиенте и убраны остатки контейнеров Deathcatcher после волны.
-- Исправлена синхронизация Deathcatcher и внешний вид воскрешённых им врагов — на клиенте они теперь выглядят как в обычной игре.
-- Убраны фейковые эффекты телепортации у Power и Mindflayer на клиенте.
+- Исправлено появление Deathcatcher на клиенте без защитного корпуса в Cyber Grind.
+- Защитный корпус теперь открывается одновременно с хостом и сразу пропадает после уничтожения Deathcatcher.
+- Хост больше не отклоняет уничтожение открытого Deathcatcher от клиента и не переспавнивает его обратно.
 
 </details>
 

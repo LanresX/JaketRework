@@ -10,7 +10,7 @@ using Jaket.Assets;
 public static class Version
 {
     /// <summary> Current version of the project. </summary>
-    public const string CURRENT = "2.1.5";
+    public const string CURRENT = "2.1.6";
     /// <summary> Whether current build is debug. </summary>
     public const bool DEBUG = false;
 

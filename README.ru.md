@@ -7,7 +7,7 @@
   <a href="https://discord.gg/USpt3hCBgn"><img src="https://img.shields.io/badge/discord-server-5865F2?style=for-the-badge&logoColor=white&logo=discord" alt="Discord"></a>
   <a href="https://github.com/LanresX/JaketRework"><img src="https://img.shields.io/github/stars/LanresX/JaketRework?style=for-the-badge&color=FF77CC" alt="Stars"></a>
   <a href="https://github.com/LanresX/JaketRework/blob/main/LICENSE"><img src="https://img.shields.io/github/license/LanresX/JaketRework?style=for-the-badge" alt="License"></a>
-  <a href="https://github.com/LanresX/JaketRework/releases"><img src="https://img.shields.io/badge/version-2.1.5-blue?style=for-the-badge" alt="Version"></a>
+  <a href="https://github.com/LanresX/JaketRework/releases"><img src="https://img.shields.io/badge/version-2.1.6-blue?style=for-the-badge" alt="Version"></a>
   <a href="https://boosty.to/lanres"><img src="https://img.shields.io/badge/support-boosty-orange?style=for-the-badge" alt="Boosty"></a>
 </p>
 
@@ -36,7 +36,7 @@ JaketRework адаптирует оригинальный мультиплеер
 
 1. Убедитесь, что в профиле ULTRAKILL установлен **BepInExPack**.
 2. Если раньше стояла обычная версия Jaket или старый JaketRework, удалите или отключите её.
-3. Скачайте свежий архив из [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.5.zip`).
+3. Скачайте свежий архив из [Releases](https://github.com/LanresX/JaketRework/releases) (`JaketRework-2.1.6.zip`).
 4. В менеджере модов перейдите в **Settings → Profile → Import local mod** и выберите архив.
 5. Запустите Steam, затем нажмите **Start modded**.
 
@@ -70,7 +70,7 @@ ULTRAKILL\
 После запуска в `ULTRAKILL\BepInEx\LogOutput.log` должны появиться строки:
 
 ```text
-Loading [JaketRework 2.1.5]
+Loading [JaketRework 2.1.6]
 [INIT] JaketRework has been initialized
 ```
 
@@ -91,7 +91,7 @@ Loading [JaketRework 2.1.5]
 - **В Steam отображается ULTRAKILL вместо Spacewar:** запускайте игру напрямую через `ULTRAKILL.exe` или через **Start modded** в менеджере модов, а не кнопкой «Играть» в Steam.
 - **Вместо текста везде `OH NO`:** рядом с `JaketRework.dll` отсутствует папка `bundles\` с `.properties`-файлами.
 - **Мод не загружается:** проверьте установку BepInEx 5 x64 и ошибки в `ULTRAKILL\BepInEx\LogOutput.log`.
-- **Вылеты при запуске или подключении:** удалите старую папку `Jaket` и проверьте, что у всех игроков установлена версия `2.1.5`.
+- **Вылеты при запуске или подключении:** удалите старую папку `Jaket` и проверьте, что у всех игроков установлена версия `2.1.6`.
 - **Баг-репорт по сети:** приложите свежий лог из `ULTRAKILL\BepInEx\plugins\JaketRework\logs\` (в него пишутся события `[LOBY]`, `[NET]`, `[SERVER]`, `[CLIENT]` и `[STEAM-NET]`).
 
 ## Управление
@@ -116,7 +116,7 @@ Loading [JaketRework 2.1.5]
 
 | Компонент | Версия | Примечание |
 |-----------|--------|------------|
-| JaketRework | `2.1.5` | Текущий релиз |
+| JaketRework | `2.1.6` | Текущий релиз |
 | ULTRAKILL | Последняя | Unity `2022.3.29f1` |
 | BepInEx | `5.4.21+` | Проверено на `5.4.23.4` (x64) |
 | Unity | `2022.3.29f1` | Версия движка |
@@ -141,6 +141,13 @@ Loading [JaketRework 2.1.5]
 4. Скопируйте `bin/Release/netstandard2.1/JaketRework.dll`, `assets/assets.bundle`, `assets/icon.png`, `manifest.json`, `README.md` и `assets/bundles/` в `ULTRAKILL/BepInEx/plugins/JaketRework/`.
 
 ## Список изменений
+
+### 2.1.6 (2026-12-25)
+
+#### Исправления
+- Исправлено появление Deathcatcher на клиенте без защитного корпуса в Cyber Grind.
+- Защитный корпус теперь открывается одновременно с хостом и сразу пропадает после уничтожения Deathcatcher.
+- Хост больше не отклоняет уничтожение открытого Deathcatcher от клиента и не переспавнивает его обратно.
 
 ### 2.1.5 (2026-12-23)
 
