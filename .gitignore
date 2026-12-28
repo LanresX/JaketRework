@@ -20,3 +20,6 @@ desktop.ini
 # Local test/package outputs
 TestResults/
 TestResults.xml
+ultrakill-refs.zip
+_ci_refs/
+dist/

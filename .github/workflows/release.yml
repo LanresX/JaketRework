@@ -1,0 +1,200 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'V*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. V2.1.6)'
+        required: true
+        type: string
+      draft:
+        description: 'Create release as draft'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate tag and versions
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { $env:INPUT_TAG } else { "${{ github.ref_name }}" }
+          if ($tag -notmatch '^V(\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?)$') {
+            throw "Tag '$tag' must start with uppercase 'V' followed by a semver version (e.g. V2.1.6)."
+          }
+          $version = $Matches[1]
+
+          $versionCs = Get-Content "src/Jaket/Version.cs" -Raw
+          if ($versionCs -notmatch 'CURRENT\s*=\s*"([^"]+)"') { throw "Could not read Version.CURRENT from src/Jaket/Version.cs" }
+          if ($Matches[1] -ne $version) { throw "Version.cs ($($Matches[1])) does not match tag ($version)." }
+          if ($versionCs -notmatch 'DEBUG\s*=\s*false') { throw "Version.DEBUG must be false for a release build." }
+
+          [xml]$csprojXml = Get-Content "Jaket.csproj" -Raw
+          $csprojVer = ($csprojXml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+          if ($csprojVer -ne $version) { throw "Jaket.csproj Version ($csprojVer) does not match tag ($version)." }
+
+          foreach ($mf in @("manifest.json", "JaketRework/manifest.json", "ThunderstorePackage/manifest.json")) {
+            $json = Get-Content $mf -Raw | ConvertFrom-Json
+            if ($json.version_number -ne $version) { throw "$mf version_number ($($json.version_number)) does not match tag ($version)." }
+          }
+
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Validated release tag $tag (version $version)"
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Fetch game reference DLLs
+        env:
+          REFS_REPO: ${{ secrets.REFS_REPO }}
+          REFS_URL: ${{ secrets.REFS_URL }}
+          REFS_TOKEN: ${{ secrets.REFS_TOKEN }}
+        run: |
+          $refsRoot = Join-Path $env:GITHUB_WORKSPACE "_ci_refs"
+          New-Item -ItemType Directory -Path $refsRoot -Force | Out-Null
+          $zipPath = Join-Path $refsRoot "ultrakill-refs.zip"
+
+          if (-not [string]::IsNullOrWhiteSpace($env:REFS_REPO)) {
+            if ([string]::IsNullOrWhiteSpace($env:REFS_TOKEN)) {
+              throw "Secret REFS_TOKEN is required when REFS_REPO is set (fine-grained PAT with Contents: Read)."
+            }
+            $apiUrl = "https://api.github.com/repos/$($env:REFS_REPO)/contents/ultrakill-refs.zip"
+            $headers = @{
+              Authorization = "Bearer $($env:REFS_TOKEN)"
+              Accept = "application/vnd.github.raw"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            Write-Host "Downloading ultrakill-refs.zip from private repository $($env:REFS_REPO)..."
+            Invoke-WebRequest -Uri $apiUrl -Headers $headers -OutFile $zipPath
+          }
+          elseif (-not [string]::IsNullOrWhiteSpace($env:REFS_URL)) {
+            $headers = @{}
+            if (-not [string]::IsNullOrWhiteSpace($env:REFS_TOKEN)) {
+              $headers["Authorization"] = "Bearer $($env:REFS_TOKEN)"
+            }
+            Write-Host "Downloading ultrakill-refs.zip from REFS_URL..."
+            Invoke-WebRequest -Uri $env:REFS_URL -Headers $headers -OutFile $zipPath
+          }
+          else {
+            throw "Missing secrets. Set REFS_REPO + REFS_TOKEN (private repo containing ultrakill-refs.zip) or REFS_URL."
+          }
+
+          Expand-Archive -Path $zipPath -DestinationPath $refsRoot -Force
+          Remove-Item $zipPath -Force
+
+          $csproj = Get-Content "Jaket.csproj" -Raw
+          $refs = [regex]::Matches($csproj, '<Reference Include="\$\((BepInExCorePath|ManagedPath)\)/([^"]+)"')
+          foreach ($m in $refs) {
+            $folder = if ($m.Groups[1].Value -eq "BepInExCorePath") { "BepInExCore" } else { "Managed" }
+            $expected = Join-Path (Join-Path $refsRoot $folder) $m.Groups[2].Value
+            if (-not (Test-Path $expected)) {
+              throw "Missing '$folder/$($m.Groups[2].Value)' in ultrakill-refs.zip. Regenerate it with tools/pack-ci-refs.ps1."
+            }
+          }
+          Write-Host "Verified all $($refs.Count) reference DLLs."
+
+      - name: Build JaketRework.dll
+        run: |
+          $managed = (Join-Path $env:GITHUB_WORKSPACE "_ci_refs/Managed").Replace('\', '/')
+          $bepinex = (Join-Path $env:GITHUB_WORKSPACE "_ci_refs/BepInExCore").Replace('\', '/')
+          dotnet build Jaket.csproj -c Release -p:ManagedPath="$managed" -p:BepInExCorePath="$bepinex" -v:m
+
+      - name: Build JaketReworkInstaller.exe
+        run: |
+          dotnet build tools/JaketReworkInstaller/JaketReworkInstaller.csproj -c Release -v:m
+
+      - name: Package release archive and notes
+        id: pkg
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $distDir = Join-Path $env:GITHUB_WORKSPACE "dist"
+          New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+
+          $builtDll = Join-Path $env:GITHUB_WORKSPACE "bin/Release/netstandard2.1/JaketRework.dll"
+          $builtInstaller = Join-Path $env:GITHUB_WORKSPACE "tools/JaketReworkInstaller/bin/Release/net48/JaketReworkInstaller.exe"
+          $pkgDir = Join-Path $env:GITHUB_WORKSPACE "ThunderstorePackage"
+          $zipPath = Join-Path $distDir "JaketRework-$($env:VERSION).zip"
+
+          if (-not (Test-Path $builtDll)) { throw "Built DLL not found: $builtDll" }
+          if (-not (Test-Path $builtInstaller)) { throw "Built installer not found: $builtInstaller" }
+
+          Copy-Item -Path $builtDll -Destination (Join-Path $pkgDir "JaketRework.dll") -Force
+          Copy-Item -Path $builtInstaller -Destination (Join-Path $distDir "JaketReworkInstaller.exe") -Force
+
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $fs = [System.IO.File]::Open($zipPath, [System.IO.FileMode]::CreateNew)
+          $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            Get-ChildItem $pkgDir -Recurse -File |
+              Where-Object { $_.FullName -notmatch '[\\/]logs[\\/]' } |
+              Sort-Object FullName |
+              ForEach-Object {
+                $rel = $_.FullName.Substring($pkgDir.Length + 1).Replace('\', '/')
+                [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($za, $_.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+              }
+          }
+          finally {
+            $za.Dispose()
+            $fs.Dispose()
+          }
+
+          $readme = (Get-Content (Join-Path $pkgDir "README.md") -Raw) -replace "`r`n", "`n"
+          $header = "## What's New in $($env:VERSION)"
+          $start = $readme.IndexOf($header)
+          if ($start -ge 0) {
+            $after = $readme.Substring($start + $header.Length)
+            $end = $after.IndexOf("`n---")
+            $notes = if ($end -ge 0) { $after.Substring(0, $end).Trim() } else { $after.Trim() }
+          }
+          else {
+            $notes = "Release $($env:VERSION)."
+          }
+
+          $notesPath = Join-Path $distDir "release-notes.md"
+          Set-Content -Path $notesPath -Value $notes -Encoding utf8NoBOM
+
+          $dllHash = (Get-FileHash $builtDll -Algorithm SHA256).Hash
+          $exeHash = (Get-FileHash $builtInstaller -Algorithm SHA256).Hash
+          $zipSize = (Get-Item $zipPath).Length
+          Write-Host "Packaged JaketRework-$($env:VERSION).zip ($zipSize bytes)"
+          Write-Host "JaketRework.dll SHA256: $dllHash"
+          Write-Host "JaketReworkInstaller.exe SHA256: $exeHash"
+
+      - name: Cleanup reference DLLs
+        if: always()
+        run: |
+          $refsRoot = Join-Path $env:GITHUB_WORKSPACE "_ci_refs"
+          if (Test-Path $refsRoot) { Remove-Item $refsRoot -Recurse -Force }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: JaketRework ${{ steps.meta.outputs.version }}
+          body_path: dist/release-notes.md
+          draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+          files: |
+            dist/JaketRework-${{ steps.meta.outputs.version }}.zip
+            dist/JaketReworkInstaller.exe
